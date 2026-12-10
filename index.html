@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Neon Reef Rescue</title>
+<meta name="claude:search" content="Neon Reef Rescue is a side-scrolling run-and-gun platformer set in a glowing underwater coral reef. You play Pip, a young diver with a bubble blaster, who jumps, climbs kelp and cleans gunk off reef critters, then faces Pinchwell the hermit crab to win a new weapon. It has bright neon pixel art, chiptune music, an easy mode with no game over, and plays with keyboard, gamepad or on-screen touch controls.">
+<meta name="theme-color" content="#1d2a8a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Baloo+2:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="app">
+  <div id="screen" class="screen">
+    <canvas id="cv" aria-label="Game screen"></canvas>
+
+    <div class="hud">
+      <span class="chip"><i class="pearl" aria-hidden="true"></i><b id="pearls">0</b><span id="pearlTotal">/0</span></span>
+      <span id="wname" class="chip wname">Bubble Blaster</span>
+    </div>
+
+    <div class="corner">
+      <button id="btnFull" class="ib full" aria-label="Full screen" aria-pressed="false" title="Full screen (F)">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+      </button>
+      <button id="btnMute" class="ib" aria-label="Sound off" aria-pressed="false" title="Sound (M)">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="cross" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btnPause" class="ib play-only" aria-label="Pause" title="Pause (P)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.5" fill="currentColor"/></svg>
+      </button>
+    </div>
+
+    <div id="toast" class="toast" aria-live="polite"></div>
+
+    <section id="ovTitle" class="ov show title">
+      <div class="hero">
+        <canvas id="pipArt" class="pip" width="24" height="22" aria-label="Pip the diver"></canvas>
+        <div>
+          <h1 class="logo"><span>Neon Reef</span><span>Rescue</span></h1>
+          <p class="sub">Gunk is clogging the reef! Help Pip blast it clean with bubbles.</p>
+        </div>
+      </div>
+      <div class="acts">
+        <button id="btnPlay" class="btn big">Play</button>
+        <div class="seg" role="group" aria-label="Difficulty">
+          <button data-diff="easy" aria-pressed="true">Easy</button>
+          <button data-diff="normal" aria-pressed="false">Normal</button>
+        </div>
+      </div>
+      <p id="diffNote" class="note"></p>
+      <p class="keys keys-only"><kbd>←</kbd><kbd>→</kbd> move <kbd>↑</kbd><kbd>↓</kbd> climb <kbd>Z</kbd> or <kbd>Space</kbd> jump <kbd>X</kbd> shoot <kbd>C</kbd> swap <kbd>P</kbd> pause</p>
+      <p class="keys touch-only">Pad to move and climb. Hold Shoot to keep blasting. Turn your phone sideways for a bigger reef.</p>
+    </section>
+
+    <section id="ovSelect" class="ov">
+      <h2>Pick a reef to clean</h2>
+      <div id="stageGrid" class="grid"></div>
+      <button id="btnBack" class="btn alt small">Back</button>
+    </section>
+
+    <section id="ovPause" class="ov">
+      <h2>Paused</h2>
+      <div class="col">
+        <button id="btnResume" class="btn">Keep playing</button>
+        <button id="btnQuit" class="btn alt">Pick a reef</button>
+      </div>
+    </section>
+
+    <section id="ovClear" class="ov clear">
+      <h2>Pinchwell is clean!</h2>
+      <p class="got">Pip learned <b>Shell Spin</b>: a spinning shell that flies out, cleans everything in its path, and comes back.</p>
+      <p id="clearPearls" class="note"></p>
+      <p class="note keys-only">Press <kbd>C</kbd> to swap weapons.</p>
+      <p class="note touch-only">Tap Swap to change weapons.</p>
+      <div class="col">
+        <button id="btnAgain" class="btn">Play again</button>
+        <button id="btnSelect" class="btn alt">Pick a reef</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="pad" aria-hidden="true">
+    <div id="dpad" class="dpad"><i class="u"></i><i class="r"></i><i class="d"></i><i class="l"></i><b></b></div>
+    <div class="btns">
+      <button id="tSwap" class="tb swap" tabindex="-1">Swap</button>
+      <button id="tShoot" class="tb shoot" tabindex="-1">Shoot</button>
+      <button id="tJump" class="tb jump" tabindex="-1">Jump</button>
+    </div>
+  </div>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,2496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Neon Reef Rescue</title>
+<meta name="claude:search" content="Neon Reef Rescue is a side-scrolling run-and-gun platformer set in a glowing underwater coral reef. You play Pip, a young diver with a bubble blaster, who jumps, climbs kelp and cleans gunk off reef critters, then faces Pinchwell the hermit crab to win a new weapon. It has bright neon pixel art, chiptune music, an easy mode with no game over, and plays with keyboard, gamepad or on-screen touch controls.">
+<meta name="theme-color" content="#1d2a8a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Baloo+2:wght@500;700;800&display=swap">
+<style>
+/*
+VOICE: cheerful arcade, big friendly words for a young player.
+IDEA: a glowing aquarium cabinet: the game sits in a lit tank frame in a dark-blue sea.
+PICTURE: the game screen itself, with Pip on the title.
+COLOUR and TYPE: deep sea blue ground, coral pink frame, cyan glow, sunny yellow buttons; Bungee titles, Baloo 2 text.
+LAYOUT: screen centred and as big as fits; touch pad in the corners (landscape) or below (portrait).
+*/
+:root {
+  color-scheme: dark;
+  --sea: #0d1a5c; --deep: #070d33; --pink: #ff3d8b; --cyan: #3dfcff; --sun: #ffe14d; --ink: #1b1446; --text: #f4f7ff;
+  --u: 6px;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(120% 80% at 20% 0%, #2a3fd0 0%, transparent 55%), radial-gradient(90% 70% at 100% 100%, #5a1f9e 0%, transparent 60%), var(--deep);
+  color: var(--text);
+  font: 500 16px/1.4 'Baloo 2', 'Trebuchet MS', system-ui, sans-serif;
+  overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+.app {
+  position: fixed; inset: 0;
+  display: grid; place-items: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.screen {
+  position: relative; width: 640px; height: 384px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px var(--pink), 0 0 0 6px var(--ink), 0 0 36px 6px rgba(61, 252, 255, .35), 0 20px 60px rgba(0, 0, 0, .5);
+  overflow: hidden;
+  touch-action: none;
+  background: #1d63d8;
+}
+body.touch .screen { border-radius: 0; box-shadow: none; }
+canvas#cv { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+/* ---------- HUD ---------- */
+.hud {
+  position: absolute; top: calc(var(--u) * 2.4); left: calc(var(--u) * 12.5);
+  display: flex; gap: 8px; align-items: center; pointer-events: none;
+  font-size: clamp(12px, calc(var(--u) * 2.1), 20px);
+}
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 10px; border-radius: 99px;
+  background: rgba(27, 20, 70, .72); border: 2px solid rgba(255, 255, 255, .18);
+  font-weight: 800;
+}
+.chip span { opacity: .7; }
+.pearl { width: .8em; height: .8em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0 20%, #ffd1f0 40%, #c47ab0 100%); box-shadow: 0 0 8px #ffd1f0; }
+.wname { color: var(--wc, var(--pink)); }
+body.one-weapon .wname { display: none; }
+body.in-menu .hud, body.in-menu .play-only { display: none; }
+
+.corner { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
+.ib {
+  width: 40px; height: 40px; display: grid; place-items: center;
+  border-radius: 12px; border: 2px solid rgba(255, 255, 255, .25);
+  background: rgba(27, 20, 70, .6); color: #fff;
+}
+.ib:hover { background: rgba(27, 20, 70, .85); }
+.ib .cross { display: none; }
+.ib[aria-pressed="true"] .cross { display: inline; }
+.ib[aria-pressed="true"] .wave { display: none; }
+body.no-full .full { display: none; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+.toast {
+  position: absolute; left: 50%; top: 22%; transform: translate(-50%, -8px);
+  padding: 4px 16px; border-radius: 14px;
+  background: rgba(27, 20, 70, .85); border: 2px solid var(--cyan);
+  font-weight: 800; font-size: clamp(14px, calc(var(--u) * 2.6), 26px); text-align: center; white-space: nowrap;
+  opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.big { font-family: Bungee, sans-serif; font-weight: 400; color: var(--sun); border-color: var(--pink); font-size: clamp(18px, calc(var(--u) * 4), 40px); }
+
+/* ---------- Menus ---------- */
+.ov {
+  position: absolute; inset: 0;
+  display: none; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.4);
+  padding: calc(var(--u) * 3);
+  background: linear-gradient(180deg, rgba(13, 26, 92, .55), rgba(42, 17, 112, .85));
+  text-align: center;
+  font-size: clamp(14px, calc(var(--u) * 2.3), 22px);
+}
+.ov.show { display: flex; }
+body.portrait .ov { position: fixed; z-index: 5; padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(13, 26, 92, .92), rgba(42, 17, 112, .97)); }
+.ov h2 { margin: 0; font: 400 clamp(22px, calc(var(--u) * 4.6), 46px)/1.05 Bungee, sans-serif; color: var(--sun); text-shadow: 0 3px 0 var(--ink), 0 0 18px rgba(255, 225, 77, .4); text-wrap: balance; }
+.title { background: linear-gradient(180deg, rgba(13, 26, 92, .25), rgba(42, 17, 112, .8)); }
+.hero { display: flex; align-items: center; gap: calc(var(--u) * 2.4); text-align: left; }
+.pip { width: clamp(72px, calc(var(--u) * 14), 150px); height: auto; aspect-ratio: 24 / 22; image-rendering: pixelated; filter: drop-shadow(0 0 12px rgba(61, 252, 255, .6)); animation: bob 2.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-6px); } }
+.logo { margin: 0; font: 400 clamp(30px, calc(var(--u) * 7.6), 84px)/.95 Bungee, sans-serif; text-wrap: balance; }
+.logo span { display: block; }
+.logo span:first-child { color: var(--cyan); text-shadow: 0 4px 0 var(--ink), 0 0 24px rgba(61, 252, 255, .7); }
+.logo span:last-child { color: var(--pink); text-shadow: 0 4px 0 var(--ink), 0 0 24px rgba(255, 61, 139, .7); }
+.sub { margin: 6px 0 0; max-width: 30em; font-weight: 700; }
+.note { margin: 0; opacity: .9; max-width: 34em; }
+.keys { margin: 0; font-size: .85em; opacity: .85; line-height: 1.9; }
+kbd { display: inline-block; min-width: 1.7em; padding: 0 .35em; margin: 0 2px; border-radius: 6px; background: #fff; color: var(--ink); font: 800 .85em/1.5 'Baloo 2', sans-serif; box-shadow: 0 2px 0 #8a86b8; }
+.touch-only { display: none; }
+body.touch .touch-only { display: block; }
+body.touch .keys-only { display: none; }
+
+.acts { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.col { display: flex; flex-direction: column; gap: 10px; align-items: stretch; min-width: min(16em, 80%); }
+.btn {
+  min-height: 44px; padding: 6px 26px; border-radius: 16px;
+  border: 3px solid var(--ink); background: var(--sun); color: var(--ink);
+  font: 400 1.05em/1 Bungee, sans-serif; box-shadow: 0 5px 0 var(--ink);
+  transition: transform .08s, box-shadow .08s;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+.btn.big { font-size: 1.5em; padding: 10px 40px; }
+.btn.alt { background: #fff; }
+.btn.small { font-size: .9em; }
+.seg { display: inline-flex; border: 3px solid var(--ink); border-radius: 16px; overflow: hidden; box-shadow: 0 5px 0 var(--ink); }
+.seg button { min-height: 44px; padding: 4px 16px; border: 0; background: #fff; color: var(--ink); font-weight: 800; }
+.seg button[aria-pressed="true"] { background: var(--cyan); }
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: calc(var(--u) * 1.2); width: min(100%, 44em); }
+.stagecard {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  min-height: 44px; padding: calc(var(--u) * 1) 6px; border-radius: 16px;
+  border: 3px solid var(--ink); background: linear-gradient(180deg, #ff6fae, #c2185b); color: #fff;
+  box-shadow: 0 4px 0 var(--ink); line-height: 1.15;
+}
+.stagecard.done { background: linear-gradient(180deg, #4ff0ff, #1a8fd6); }
+.stagecard b { font: 400 1em/1.1 Bungee, sans-serif; }
+.stagecard span { font-size: .8em; font-weight: 700; }
+.stagecard em { font-style: normal; font-size: .72em; font-weight: 800; margin-top: 2px; padding: 0 8px; border-radius: 99px; background: rgba(27, 20, 70, .5); }
+.stagecard .portrait { width: calc(var(--u) * 9); min-width: 54px; height: auto; image-rendering: pixelated; }
+.stagecard.locked { background: rgba(27, 20, 70, .55); border-color: rgba(255, 255, 255, .15); box-shadow: none; color: rgba(255, 255, 255, .55); cursor: default; }
+.stagecard.locked i { font: 400 2em/1 Bungee, sans-serif; font-style: normal; }
+.stagecard.locked b { font-size: .75em; }
+body.portrait .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.got { margin: 0; max-width: 30em; font-weight: 700; }
+.got b { color: #ffb84d; }
+
+/* ---------- Touch pad ---------- */
+.pad { display: none; }
+body.touch:not(.in-menu) .pad { display: block; }
+.dpad {
+  position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom));
+  width: 140px; height: 140px; border-radius: 50%;
+  background: rgba(27, 20, 70, .45); border: 3px solid rgba(255, 255, 255, .3);
+  touch-action: none; z-index: 3;
+}
+.dpad i { position: absolute; width: 0; height: 0; border: 14px solid transparent; opacity: .75; }
+.dpad .u { left: 50%; top: 8px; margin-left: -14px; border-bottom: 18px solid #fff; border-top: 0; }
+.dpad .d { left: 50%; bottom: 8px; margin-left: -14px; border-top: 18px solid #fff; border-bottom: 0; }
+.dpad .l { top: 50%; left: 8px; margin-top: -14px; border-right: 18px solid #fff; border-left: 0; }
+.dpad .r { top: 50%; right: 8px; margin-top: -14px; border-left: 18px solid #fff; border-right: 0; }
+.dpad b { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; background: rgba(255, 255, 255, .2); }
+.dpad.up .u, .dpad.down .d, .dpad.left .l, .dpad.right .r { opacity: 1; filter: drop-shadow(0 0 6px var(--cyan)); }
+.dpad.up .u { border-bottom-color: var(--cyan); } .dpad.down .d { border-top-color: var(--cyan); }
+.dpad.left .l { border-right-color: var(--cyan); } .dpad.right .r { border-left-color: var(--cyan); }
+.btns { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 190px; height: 150px; z-index: 3; }
+.tb {
+  position: absolute; display: grid; place-items: center; border-radius: 50%;
+  border: 3px solid rgba(27, 20, 70, .8); color: var(--ink); font-weight: 800; font-size: 15px;
+  touch-action: none; opacity: .85; box-shadow: 0 4px 0 rgba(27, 20, 70, .7);
+}
+.tb.on { transform: translateY(3px) scale(.96); box-shadow: 0 1px 0 rgba(27, 20, 70, .7); opacity: 1; }
+.tb.jump { right: 0; bottom: 34px; width: 82px; height: 82px; background: var(--sun); }
+.tb.shoot { right: 92px; bottom: 0; width: 82px; height: 82px; background: var(--cyan); }
+.tb.swap { right: 100px; bottom: 92px; width: 56px; height: 56px; font-size: 12px; background: var(--wc, var(--pink)); }
+body.one-weapon .tb.swap { display: none; }
+
+/* Portrait phones: the screen sits at the top and the pad gets the space below. */
+body.portrait.touch .app { place-items: start center; padding-top: max(10px, env(safe-area-inset-top)); }
+body.portrait .dpad { width: 160px; height: 160px; left: max(18px, env(safe-area-inset-left)); bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px)); }
+body.portrait .btns { bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px)); }
+body.portrait .tb.jump, body.portrait .tb.shoot { width: 88px; height: 88px; }
+
+@media (prefers-reduced-motion: reduce) { .pip { animation: none; } .toast { transition: none; } }
+</style>
+</head>
+<body>
+<main class="app">
+  <div id="screen" class="screen">
+    <canvas id="cv" aria-label="Game screen"></canvas>
+
+    <div class="hud">
+      <span class="chip"><i class="pearl" aria-hidden="true"></i><b id="pearls">0</b><span id="pearlTotal">/0</span></span>
+      <span id="wname" class="chip wname">Bubble Blaster</span>
+    </div>
+
+    <div class="corner">
+      <button id="btnFull" class="ib full" aria-label="Full screen" aria-pressed="false" title="Full screen (F)">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+      </button>
+      <button id="btnMute" class="ib" aria-label="Sound off" aria-pressed="false" title="Sound (M)">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="cross" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btnPause" class="ib play-only" aria-label="Pause" title="Pause (P)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.5" fill="currentColor"/></svg>
+      </button>
+    </div>
+
+    <div id="toast" class="toast" aria-live="polite"></div>
+
+    <section id="ovTitle" class="ov show title">
+      <div class="hero">
+        <canvas id="pipArt" class="pip" width="24" height="22" aria-label="Pip the diver"></canvas>
+        <div>
+          <h1 class="logo"><span>Neon Reef</span><span>Rescue</span></h1>
+          <p class="sub">Gunk is clogging the reef! Help Pip blast it clean with bubbles.</p>
+        </div>
+      </div>
+      <div class="acts">
+        <button id="btnPlay" class="btn big">Play</button>
+        <div class="seg" role="group" aria-label="Difficulty">
+          <button data-diff="easy" aria-pressed="true">Easy</button>
+          <button data-diff="normal" aria-pressed="false">Normal</button>
+        </div>
+      </div>
+      <p id="diffNote" class="note"></p>
+      <p class="keys keys-only"><kbd>←</kbd><kbd>→</kbd> move <kbd>↑</kbd><kbd>↓</kbd> climb <kbd>Z</kbd> or <kbd>Space</kbd> jump <kbd>X</kbd> shoot <kbd>C</kbd> swap <kbd>P</kbd> pause</p>
+      <p class="keys touch-only">Pad to move and climb. Hold Shoot to keep blasting. Turn your phone sideways for a bigger reef.</p>
+    </section>
+
+    <section id="ovSelect" class="ov">
+      <h2>Pick a reef to clean</h2>
+      <div id="stageGrid" class="grid"></div>
+      <button id="btnBack" class="btn alt small">Back</button>
+    </section>
+
+    <section id="ovPause" class="ov">
+      <h2>Paused</h2>
+      <div class="col">
+        <button id="btnResume" class="btn">Keep playing</button>
+        <button id="btnQuit" class="btn alt">Pick a reef</button>
+      </div>
+    </section>
+
+    <section id="ovClear" class="ov clear">
+      <h2>Pinchwell is clean!</h2>
+      <p class="got">Pip learned <b>Shell Spin</b>: a spinning shell that flies out, cleans everything in its path, and comes back.</p>
+      <p id="clearPearls" class="note"></p>
+      <p class="note keys-only">Press <kbd>C</kbd> to swap weapons.</p>
+      <p class="note touch-only">Tap Swap to change weapons.</p>
+      <div class="col">
+        <button id="btnAgain" class="btn">Play again</button>
+        <button id="btnSelect" class="btn alt">Pick a reef</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="pad" aria-hidden="true">
+    <div id="dpad" class="dpad"><i class="u"></i><i class="r"></i><i class="d"></i><i class="l"></i><b></b></div>
+    <div class="btns">
+      <button id="tSwap" class="tb swap" tabindex="-1">Swap</button>
+      <button id="tShoot" class="tb shoot" tabindex="-1">Shoot</button>
+      <button id="tJump" class="tb jump" tabindex="-1">Jump</button>
+    </div>
+  </div>
+</main>
+<script type="module">
+const __m = {};
+__m['js/core/config.js'] = (() => {
+// Shared numbers for the game. Distances are in pixels of the 320x192 screen, speeds in pixels per frame (60 fps).
+const W = 320;
+const H = 192;
+const T = 16;
+const ROOM_H = 192;
+
+const PHYS = {
+  grav: 0.22, maxFall: 5, run: 1.4, jumpV: -4.9, jumpCut: -1.2,
+  ladder: 1.3, coyote: 7, buffer: 8,
+};
+
+const PLAYER = {
+  w: 10, h: 20, maxHp: 28, maxEnergy: 28,
+  shotCool: 9, maxShots: 3, shotSpeed: 4.2,
+  hurtT: 18, invulnT: 90,
+};
+
+// Both settings are gentle: there is no game over, pits only cost health, and checkpoints are close together.
+const DIFFS = {
+  easy: { key: 'easy', name: 'Easy', dmg: 0.5, bossHit: 2, pitDmg: 2, dropChance: 0.5, bossPause: 1.5, bossRoll: 2.3 },
+  normal: { key: 'normal', name: 'Normal', dmg: 1, bossHit: 1, pitDmg: 4, dropChance: 0.3, bossPause: 1, bossRoll: 3 },
+};
+
+const WEAPONS = {
+  bubble: { id: 'bubble', name: 'Bubble Blaster', cost: 0, suit: ['#ff3d8b', '#b8156a'], bar: '#8ff8ff' },
+  shell: { id: 'shell', name: 'Shell Spin', cost: 2, suit: ['#ffa21f', '#c8590b'], bar: '#ffb84d' },
+};
+const WEAPON_ORDER = ['bubble', 'shell'];
+
+return { W, H, T, ROOM_H, PHYS, PLAYER, DIFFS, WEAPONS, WEAPON_ORDER };
+})();
+__m['js/core/level.js'] = (() => {
+// The tile map and the box-against-tiles movement used by the player, enemies and the boss.
+const { T } = __m['js/core/config.js'];
+
+// Tiles: '#' rock, '=' coral ledge (stand on it from above), 'H' kelp ladder, '^' urchins (hurt), 'D' boss gate, '.' water.
+class Level {
+  constructor(def) {
+    this.rows = def.rows.map(r => r.split(''));
+    this.h = this.rows.length;
+    this.w = this.rows[0].length;
+    this.doorOpen = false;
+  }
+  at(tx, ty) {
+    if (tx < 0 || tx >= this.w) return '#';
+    if (ty < 0 || ty >= this.h) return '.';
+    return this.rows[ty][tx];
+  }
+  solid(tx, ty) { const c = this.at(tx, ty); return c === '#' || (c === 'D' && !this.doorOpen); }
+  ladder(tx, ty) { return this.at(tx, ty) === 'H'; }
+  ladderTop(tx, ty) { return this.ladder(tx, ty) && !this.ladder(tx, ty - 1); }
+  oneway(tx, ty) { return this.at(tx, ty) === '=' || this.ladderTop(tx, ty); }
+  standable(tx, ty) { return this.solid(tx, ty) || this.oneway(tx, ty); }
+  hazard(tx, ty) { return this.at(tx, ty) === '^'; }
+}
+
+function overlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+// Moves a box {x, y, w, h, vy} by dx then dy, stopping at solid tiles. Sets b.onGround.
+function moveBody(lv, b, dx, dy, noOneway) {
+  let wall = false, ceil = false;
+  if (dx) {
+    b.x += dx;
+    const y0 = Math.floor(b.y / T), y1 = Math.floor((b.y + b.h - 0.01) / T);
+    const tx = dx > 0 ? Math.floor((b.x + b.w - 0.01) / T) : Math.floor(b.x / T);
+    for (let ty = y0; ty <= y1; ty++) {
+      if (lv.solid(tx, ty)) { b.x = dx > 0 ? tx * T - b.w : (tx + 1) * T; wall = true; break; }
+    }
+  }
+  b.onGround = false;
+  if (dy) {
+    const prevBottom = b.y + b.h;
+    b.y += dy;
+    const x0 = Math.floor(b.x / T), x1 = Math.floor((b.x + b.w - 0.01) / T);
+    if (dy > 0) {
+      const ty = Math.floor((b.y + b.h - 0.01) / T);
+      for (let tx = x0; tx <= x1; tx++) {
+        if (lv.solid(tx, ty) || (!noOneway && lv.oneway(tx, ty) && prevBottom <= ty * T + 0.01)) {
+          b.y = ty * T - b.h; b.vy = 0; b.onGround = true; break;
+        }
+      }
+    } else {
+      const ty = Math.floor(b.y / T);
+      for (let tx = x0; tx <= x1; tx++) {
+        if (lv.solid(tx, ty)) { b.y = (ty + 1) * T; b.vy = 0; ceil = true; break; }
+      }
+    }
+  }
+  return { wall, ceil };
+}
+
+return { Level, overlap, moveBody };
+})();
+__m['js/core/player.js'] = (() => {
+// Pip: running, jumping, climbing kelp, shooting, getting hurt and falling into pits.
+const { T, PHYS, PLAYER } = __m['js/core/config.js'];
+const { moveBody } = __m['js/core/level.js'];
+
+function newPlayer(cx, bottom) {
+  const x = cx - PLAYER.w / 2, y = bottom - PLAYER.h;
+  return {
+    x, y, w: PLAYER.w, h: PLAYER.h, vx: 0, vy: 0, face: 1, state: 'air', onGround: false,
+    hp: PLAYER.maxHp, invuln: 60, hurt: 0, cool: 0, shootT: 0, coyote: 0, jbuf: 0, jumping: false,
+    plat: null, safe: { x, y }, t: 0, climb: 0, runT: 0, landT: 0,
+  };
+}
+
+function hurtBox(p) { return { x: p.x + 1, y: p.y + 3, w: p.w - 2, h: p.h - 4 }; }
+
+function hurtPlayer(g, amount) {
+  const p = g.p;
+  if (p.invuln > 0 || g.mode !== 'play') return;
+  p.hp = Math.max(0, p.hp - Math.max(1, Math.round(amount * g.diff.dmg)));
+  g.ev('hurt');
+  if (p.hp <= 0) { g.die(); return; }
+  p.hurt = PLAYER.hurtT;
+  p.invuln = PLAYER.invulnT;
+  p.vy = p.state === 'ladder' ? 0 : -1.2;
+  p.jumping = false;
+  p.state = 'air';
+  p.plat = null;
+}
+
+function updatePlayer(g, inp) {
+  const p = g.p, lv = g.lv;
+  p.t++;
+  if (p.invuln > 0) p.invuln--;
+  if (p.cool > 0) p.cool--;
+  if (p.shootT > 0) p.shootT--;
+  if (p.landT > 0) p.landT--;
+  const wasGround = p.onGround;
+
+  if (p.hurt > 0) {
+    p.hurt--;
+    p.vy = Math.min(p.vy + PHYS.grav, PHYS.maxFall);
+    step(g, p, -p.face * 0.6);
+  } else if (p.state === 'ladder') {
+    climb(g, p, inp);
+  } else {
+    const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    if (dir) p.face = dir;
+    p.vx = dir * PHYS.run;
+    if (inp.jumpPressed) p.jbuf = PHYS.buffer; else if (p.jbuf > 0) p.jbuf--;
+    if (p.onGround) p.coyote = PHYS.coyote; else if (p.coyote > 0) p.coyote--;
+    if (p.jbuf > 0 && p.coyote > 0) {
+      p.vy = PHYS.jumpV; p.jbuf = 0; p.coyote = 0; p.jumping = true; p.plat = null;
+      g.ev('jump');
+    }
+    if (p.jumping && !inp.jump && p.vy < PHYS.jumpCut) p.vy = PHYS.jumpCut;
+    if (p.vy >= 0) p.jumping = false;
+    p.vy = Math.min(p.vy + PHYS.grav, PHYS.maxFall);
+    if (!tryLadder(g, p, inp)) {
+      step(g, p, p.vx);
+      if (p.onGround && !wasGround) { p.landT = 6; g.ev('land'); }
+    }
+  }
+  if (p.state !== 'ladder') p.state = p.onGround ? 'ground' : 'air';
+  p.runT = p.state === 'ground' && p.vx !== 0 && p.hurt <= 0 ? p.runT + 1 : 0;
+
+  shoot(g, p, inp);
+
+  // Remember the last firm footing, so a fall into a pit puts Pip back there.
+  const hz = touchHazard(lv, p);
+  if (p.onGround && !p.plat && p.hurt <= 0 && !hz) {
+    const ty = Math.floor((p.y + p.h + 1) / T);
+    if (lv.standable(Math.floor((p.x - 2) / T), ty) && lv.standable(Math.floor((p.x + p.w + 2) / T), ty)) p.safe = { x: p.x, y: p.y };
+  }
+  if (hz) hurtPlayer(g, 4);
+  if (p.y > lv.h * T + 8 && g.mode === 'play') {
+    p.x = p.safe.x; p.y = p.safe.y; p.vx = 0; p.vy = 0; p.hurt = 0; p.state = 'ground'; p.plat = null;
+    p.hp = Math.max(0, p.hp - g.diff.pitDmg);
+    g.ev('pit');
+    g.burst(p.x + p.w / 2, p.y + p.h / 2, 'bubble', 10);
+    if (p.hp <= 0) g.die(); else p.invuln = PLAYER.invulnT;
+  }
+}
+
+// Moves Pip horizontally by dx with gravity, riding and landing on moving rafts.
+function step(g, p, dx) {
+  if (p.plat) moveBody(g.lv, p, p.plat.dx, 0);
+  const prevBottom = p.y + p.h;
+  const r = moveBody(g.lv, p, dx, p.vy);
+  if (r.ceil) p.jumping = false;
+  p.plat = null;
+  if (!p.onGround && p.vy >= 0) {
+    for (const pl of g.plats) {
+      if (p.x + p.w > pl.x && p.x < pl.x + pl.w && prevBottom <= pl.y + 0.5 && p.y + p.h >= pl.y) {
+        p.y = pl.y - p.h; p.vy = 0; p.onGround = true; p.plat = pl; break;
+      }
+    }
+  }
+}
+
+function tryLadder(g, p, inp) {
+  const lv = g.lv, tx = Math.floor((p.x + p.w / 2) / T);
+  if (inp.up) {
+    const mid = Math.floor((p.y + p.h / 2) / T), feet = Math.floor((p.y + p.h - 1) / T);
+    if (lv.ladder(tx, mid) || lv.ladder(tx, feet)) { grab(p, tx); return true; }
+  }
+  if (inp.down && p.onGround) {
+    if (lv.ladderTop(tx, Math.floor((p.y + p.h + 1) / T))) { grab(p, tx); p.y += 6; return true; }
+  }
+  return false;
+}
+
+function grab(p, tx) {
+  p.state = 'ladder'; p.x = tx * T + T / 2 - p.w / 2;
+  p.vx = 0; p.vy = 0; p.jumping = false; p.plat = null; p.onGround = false;
+}
+
+function climb(g, p, inp) {
+  const lv = g.lv, tx = Math.floor((p.x + p.w / 2) / T);
+  if (inp.left) p.face = -1; else if (inp.right) p.face = 1;
+  if (inp.jumpPressed) { p.state = 'air'; p.vy = 0; return; }
+  const dir = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
+  const dy = dir * PHYS.ladder;   // climbing still works while Shoot is held
+  p.vx = 0;
+  if (dy) p.climb += Math.abs(dy);
+  if (dy < 0) {
+    p.y += dy;
+    const feet = Math.floor((p.y + p.h - 1) / T);
+    if (!lv.ladder(tx, feet)) { p.y = (feet + 1) * T - p.h; p.state = 'ground'; p.onGround = true; p.vy = 0; }
+  } else if (dy > 0) {
+    moveBody(lv, p, 0, dy, true);
+    if (p.onGround) { p.state = 'ground'; return; }
+    const mid = Math.floor((p.y + p.h / 2) / T), feet = Math.floor((p.y + p.h - 1) / T);
+    if (!lv.ladder(tx, mid) && !lv.ladder(tx, feet)) p.state = 'air';
+  }
+}
+
+function shoot(g, p, inp) {
+  const w = g.weapon();
+  const want = (inp.shootPressed && p.cool <= 3) || (inp.shoot && p.cool <= 0);
+  if (!want || p.hurt > 0) return;
+  const fx = p.x + p.w / 2 + p.face * 9, fy = p.y + 12;
+  if (w.id === 'bubble') {
+    if (g.shots.filter(s => s.kind === 'bubble').length >= PLAYER.maxShots) return;
+    g.shots.push({ kind: 'bubble', x: fx - 3, y: fy - 3, w: 6, h: 6, vx: p.face * PLAYER.shotSpeed, vy: 0, t: 0 });
+    g.ev('shoot');
+  } else {
+    if (g.shots.some(s => s.kind === 'shell')) return;
+    if (g.energy[w.id] < w.cost) { if (inp.shootPressed) g.ev('empty'); return; }
+    g.energy[w.id] -= w.cost;
+    g.shots.push({ kind: 'shell', x: fx - 6, y: fy - 6, w: 12, h: 12, vx: p.face * 3.6, vy: 0, t: 0, pierce: true });
+    g.ev('shell');
+  }
+  p.cool = PLAYER.shotCool;
+  p.shootT = 18;
+}
+
+function touchHazard(lv, p) {
+  const x0 = Math.floor((p.x + 2) / T), x1 = Math.floor((p.x + p.w - 3) / T);
+  const y0 = Math.floor((p.y + 4) / T), y1 = Math.floor((p.y + p.h - 1) / T);
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (lv.hazard(tx, ty)) return true;
+  return false;
+}
+
+return { newPlayer, hurtBox, hurtPlayer, updatePlayer };
+})();
+__m['js/core/enemies.js'] = (() => {
+// Gunked-up reef critters. Cleaning one (hp to 0) frees it: it swims away happy.
+const { T } = __m['js/core/config.js'];
+const { moveBody } = __m['js/core/level.js'];
+
+// anchor 'ground': spawn stands on the tile; 'mid': spawn is centred in the tile.
+const FOES = {
+  crab: { w: 14, h: 10, hp: 2, dmg: 3, anchor: 'ground' },
+  jelly: { w: 12, h: 13, hp: 1, dmg: 3, anchor: 'mid' },
+  puffer: { w: 12, h: 12, hp: 3, dmg: 3, anchor: 'mid' },
+  anemone: { w: 14, h: 11, hp: 3, dmg: 3, anchor: 'ground' },
+  fish: { w: 12, h: 8, hp: 1, dmg: 2, anchor: 'mid' },
+};
+
+function spawnFoe(s, g) {
+  const d = FOES[s.type];
+  const cx = s.tx * T + T / 2;
+  const e = {
+    type: s.type, spawn: s, w: d.w, h: d.h, hp: d.hp, dmg: d.dmg,
+    x: cx - d.w / 2, y: d.anchor === 'ground' ? (s.ty + 1) * T - d.h : s.ty * T + T / 2 - d.h / 2,
+    vx: 0, vy: 0, t: 0, flash: 0, dead: false, onGround: false, timer: 0,
+  };
+  const pcx = g.p.x + g.p.w / 2;
+  e.face = pcx < cx ? -1 : 1;
+  e.by = e.y;
+  if (s.type === 'crab') e.vx = 0.5 * e.face;
+  if (s.type === 'fish') e.vx = 1.1 * e.face;
+  if (s.type === 'anemone') e.timer = 70;
+  if (s.type === 'puffer') { e.st = 'idle'; e.timer = 30; }
+  return e;
+}
+
+function updateFoe(e, g) {
+  e.t++;
+  if (e.flash) e.flash--;
+  const p = g.p, lv = g.lv;
+  const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2, cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+  switch (e.type) {
+    case 'crab': {
+      e.vy = Math.min(e.vy + 0.25, 5);
+      const r = moveBody(lv, e, e.vx, e.vy);
+      if (r.wall) e.vx = -e.vx;
+      else if (e.onGround) {
+        const fx = e.vx > 0 ? e.x + e.w + 1 : e.x - 1;
+        if (!lv.standable(Math.floor(fx / T), Math.floor((e.y + e.h + 2) / T))) e.vx = -e.vx;
+      }
+      // Scuttle a little faster when Pip is close and on the same level.
+      const near = Math.abs(pcx - cx) < 70 && Math.abs(pcy - cy) < 24;
+      e.vx = Math.sign(e.vx) * (near ? 0.8 : 0.5);
+      e.face = Math.sign(e.vx);
+      break;
+    }
+    case 'jelly':
+      e.y = e.by + Math.sin(e.t * 0.045) * 12;
+      e.x += Math.max(-1, Math.min(1, (pcx - cx) / 40)) * 0.25;
+      break;
+    case 'fish':
+      e.x += e.vx;
+      e.y = e.by + Math.sin(e.t * 0.09) * 5;
+      e.face = Math.sign(e.vx);
+      break;
+    case 'puffer': {
+      e.face = pcx < cx ? -1 : 1;
+      if (e.st === 'idle') {
+        e.y = e.by + Math.sin(e.t * 0.06) * 3;
+        if (e.timer > 0) e.timer--;
+        else if (Math.abs(pcx - cx) < 90 && Math.abs(pcy - cy) < 70) {
+          e.st = 'puff'; e.timer = 110; resize(e, 18); g.ev('puff');
+        }
+      } else {
+        const dx = pcx - cx, dy = pcy - cy, d = Math.hypot(dx, dy) || 1;
+        e.x += (dx / d) * 0.45; e.y += (dy / d) * 0.45;
+        if (--e.timer <= 0) { e.st = 'idle'; e.timer = 90; resize(e, 12); e.by = e.y; }
+      }
+      break;
+    }
+    case 'anemone': {
+      e.face = pcx < cx ? -1 : 1;
+      if (--e.timer <= 0) {
+        e.timer = 130;
+        if (Math.abs(pcx - cx) < 200) {
+          for (const k of [-1, 0, 1]) {
+            g.eshots.push({ kind: 'bubble', x: cx - 3, y: e.y - 4, w: 6, h: 6, vx: k * 0.7 + e.face * 0.25, vy: -2.3, grav: 0.05, t: 0, dmg: 2 });
+          }
+          g.ev('ebubble');
+        }
+      }
+      e.open = e.timer < 26 || e.timer > 118;
+      break;
+    }
+  }
+}
+
+function resize(e, s) {
+  const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+  e.w = e.h = s; e.x = cx - s / 2; e.y = cy - s / 2;
+}
+
+return { FOES, spawnFoe, updateFoe };
+})();
+__m['js/core/boss.js'] = (() => {
+// Pinchwell, the gunked-up hermit crab guarding the Glowing Grotto.
+// Moves: hop at Pip, throw a claw that comes back, roll in its shell (shots bounce off), spray bubbles, walk.
+const { T } = __m['js/core/config.js'];
+const { moveBody } = __m['js/core/level.js'];
+
+class Boss {
+  constructor(g, at, hp) {
+    this.name = 'Pinchwell';
+    this.w = 32; this.h = 26;
+    this.x = at.tx * T + T / 2 - this.w / 2;
+    this.y = g.camY + T + 2;   // just under the arena ceiling, then it drops in
+    this.vx = 0; this.vy = 0; this.face = -1;
+    this.hp = hp; this.maxHp = hp;
+    this.st = 'drop'; this.t = 0; this.anim = 0;
+    this.flash = 0; this.inv = 0; this.clean = 0; this.angle = 0;
+    this.last = ''; this.claw = null; this.bounces = 0; this.onGround = false;
+  }
+  set(st) { this.st = st; this.t = 0; }
+  // Tucked in its shell: shots bounce off.
+  armored() { return (this.st === 'roll' && this.t >= 14) || (this.st === 'unroll' && this.t < 10); }
+  tucked() { return (this.st === 'roll' && this.t >= 10) || (this.st === 'unroll' && this.t < 14); }
+
+  update(g) {
+    this.t++; this.anim++;
+    if (this.flash) this.flash--;
+    if (this.inv) this.inv--;
+    const p = g.p, cx = this.x + this.w / 2, pcx = p.x + p.w / 2;
+    const fall = () => { this.vy = Math.min(this.vy + 0.28, 6); return moveBody(g.lv, this, this.vx, this.vy); };
+    const lookAtPip = () => { this.face = pcx < cx ? -1 : 1; };
+
+    switch (this.st) {
+      case 'drop':
+        this.vx = 0; fall();
+        if (this.onGround) { g.shake = 12; g.ev('thud'); g.burst(cx, this.y + this.h, 'dust', 10); this.set('pose'); }
+        break;
+      case 'pose':
+        this.vx = 0; fall(); lookAtPip();
+        if (this.t > 50) this.set('idle');
+        break;
+      case 'idle':
+        this.vx = 0; fall(); lookAtPip();
+        if (g.mode === 'play' && this.t > 34 * g.diff.bossPause) this.pick(g);
+        break;
+      case 'walk': {
+        this.vx = this.face * 0.9;
+        const r = fall();
+        if (r.wall || this.t > 50 || Math.abs(pcx - cx) < 24) this.set('idle');
+        break;
+      }
+      case 'hop':
+        if (this.t === 1) {
+          lookAtPip();
+          this.vy = -5.4;
+          this.vx = Math.max(-2.2, Math.min(2.2, (pcx - cx) / 48));
+          g.ev('bjump');
+        }
+        if (fall().wall) this.vx = 0;
+        if (this.t > 2 && this.onGround) {
+          this.vx = 0; g.shake = 8; g.ev('thud'); g.burst(cx, this.y + this.h, 'dust', 8); this.set('idle');
+        }
+        break;
+      case 'throw':
+        this.vx = 0; fall();
+        if (this.t === 22) {
+          this.claw = { kind: 'claw', x: cx + this.face * 16 - 6, y: this.y + 8, w: 12, h: 10, vx: this.face * 3.2, t: 0, dmg: 3, boss: this, spin: 0 };
+          g.eshots.push(this.claw);
+          g.ev('throw');
+        }
+        if (this.t > 22 && (!this.claw || this.claw.dead)) { this.claw = null; this.set('idle'); }
+        break;
+      case 'roll':
+        if (this.t < 30) { this.vx = 0; fall(); }
+        else {
+          if (this.t === 30) { lookAtPip(); this.vx = this.face * g.diff.bossRoll; this.bounces = 0; g.ev('roll'); }
+          const r = fall();
+          this.angle += this.vx * 0.13;
+          if (r.wall) {
+            this.vx = -this.vx; this.bounces++; g.shake = 6; g.ev('thud');
+            if (this.bounces >= 2) { this.vx = 0; this.set('unroll'); }
+          }
+        }
+        break;
+      case 'unroll':
+        this.vx = 0; fall();
+        if (this.t > 26) this.set('idle');
+        break;
+      case 'spray':
+        this.vx = 0; fall();
+        if (this.t === 18 || this.t === 40) {
+          for (const k of [-1, 0, 1]) {
+            g.eshots.push({ kind: 'bubble', x: cx - 3, y: this.y, w: 6, h: 6, vx: this.face * (1.3 + k * 0.55), vy: -3 + k * 0.3, grav: 0.08, t: 0, dmg: 2 });
+          }
+          g.ev('ebubble');
+        }
+        if (this.t > 58) this.set('idle');
+        break;
+      case 'down':
+        // Getting cleaned: gunk flies off, colours come back, then a happy hop.
+        this.vx = 0; fall();
+        this.clean = Math.min(1, this.t / 130);
+        if (this.t < 130 && this.t % 5 === 0) g.burst(cx + (Math.random() - 0.5) * 30, this.y + Math.random() * 20, 'goo', 3);
+        if (this.t % 9 === 0 && this.t < 150) g.burst(cx + (Math.random() - 0.5) * 36, this.y + Math.random() * 24, 'spark', 2);
+        if (this.t === 150 || this.t === 185) { this.vy = -3.4; g.ev('bjump'); }
+        break;
+    }
+  }
+
+  pick(g) {
+    const opts = [['hop', 3], ['throw', 3], ['roll', 2], ['spray', 2], ['walk', 1]].filter(([n]) => n !== this.last);
+    let r = Math.random() * opts.reduce((s, o) => s + o[1], 0);
+    let pick = opts[0][0];
+    for (const [n, w] of opts) { if ((r -= w) < 0) { pick = n; break; } }
+    this.last = pick;
+    this.set(pick);
+  }
+}
+
+return { Boss };
+})();
+__m['js/core/game.js'] = (() => {
+// The game state and its fixed 60 fps step. No drawing and no DOM here, so another renderer can be added later.
+// Sounds and screen messages leave through this.events, which main.js reads after each step.
+const { W, H, T, ROOM_H, PHYS, PLAYER, DIFFS, WEAPONS } = __m['js/core/config.js'];
+const { Level, moveBody, overlap } = __m['js/core/level.js'];
+const { newPlayer, updatePlayer, hurtPlayer, hurtBox } = __m['js/core/player.js'];
+const { FOES, spawnFoe, updateFoe } = __m['js/core/enemies.js'];
+const { Boss } = __m['js/core/boss.js'];
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+class Game {
+  constructor() {
+    this.events = [];
+    this.mode = 'idle';
+    this.frame = 0;
+    this.shake = 0;
+    this.parts = [];
+  }
+  ev(name, extra) { this.events.push(Object.assign({ name }, extra)); }
+  weapon() { return WEAPONS[this.owned[this.wi]]; }
+
+  start(def, opts) {
+    this.def = def;
+    this.diff = DIFFS[opts.diff] || DIFFS.easy;
+    this.owned = opts.owned.slice();
+    this.wi = 0;
+    this.energy = {};
+    for (const id of this.owned) this.energy[id] = PLAYER.maxEnergy;
+    this.lv = new Level(def);
+    const at = (e, dy) => ({ x: e.tx * T + T / 2, y: (e.ty + 1) * T - (dy || 0) });
+    this.checks = def.ents.filter(e => e.type === 'check').map(e => ({ ...at(e), on: false }));
+    this.items = def.ents.filter(e => ['pearl', 'hp', 'bighp'].includes(e.type)).map(e => {
+      const s = e.type === 'bighp' ? 10 : 8, c = at(e);
+      return { type: e.type, x: c.x - s / 2, y: e.type === 'pearl' ? e.ty * T + 4 : c.y - s, w: s, h: s, got: false, fixed: true };
+    });
+    this.pearlTotal = this.items.filter(i => i.type === 'pearl').length;
+    this.pearls = 0;
+    this.plats = def.ents.filter(e => e.type === 'plat').map(e => ({
+      x: e.tx * T, y: e.ty * T, w: 32, h: 6, x0: e.tx * T, x1: (e.tx + e.range) * T, vx: 0.6, dx: 0,
+    }));
+    this.spawns = def.ents.filter(e => FOES[e.type]).map(e => ({ ...e, x: e.tx * T + T / 2, y: e.ty * T + T / 2, active: null, armed: true }));
+    this.check = this.checks[0];
+    this.check.on = true;
+    this.bossDone = false;
+    this.respawn();
+    this.ev('music', { song: 'stage' });
+    this.ev('start');
+  }
+
+  respawn() {
+    const c = this.check;
+    this.p = newPlayer(c.x, c.y);
+    this.foes = []; this.shots = []; this.eshots = []; this.parts = [];
+    this.items = this.items.filter(i => i.fixed);
+    for (const s of this.spawns) { s.active = null; s.armed = true; }
+    this.boss = null; this.bossStarted = false; this.lock = null;
+    this.lv.doorOpen = false; this.doorAnim = 0;
+    for (const w of Object.keys(this.energy)) this.energy[w] = Math.max(this.energy[w], PLAYER.maxEnergy / 2);
+    this.mode = 'play';
+    this.updateCamera(true);
+  }
+
+  die() {
+    this.mode = 'dying';
+    this.dieT = 0;
+    const p = this.p;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      this.parts.push({ type: 'bubble', x: p.x + p.w / 2, y: p.y + p.h / 2, vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 1.6, life: 90, max: 90, size: 3 });
+    }
+    this.ev('die');
+    this.ev('music', { song: null });
+  }
+
+  swap() {
+    if (this.owned.length < 2) return;
+    this.wi = (this.wi + 1) % this.owned.length;
+    this.ev('swap', { weapon: this.weapon() });
+  }
+
+  update(inp) {
+    this.frame++;
+    if (this.shake > 0) this.shake--;
+    switch (this.mode) {
+      case 'play': this.stepPlay(inp); break;
+      case 'door': this.stepDoor(); break;
+      case 'intro': this.stepIntro(); break;
+      case 'dying':
+        if (++this.dieT === 120) { this.respawn(); this.ev('music', { song: 'stage' }); this.ev('respawn'); }
+        break;
+      case 'win': this.stepWin(); break;
+    }
+    this.stepParts();
+  }
+
+  stepPlay(inp) {
+    if (inp.swapPressed) this.swap();
+    for (const pl of this.plats) {
+      const ox = pl.x;
+      pl.x += pl.vx;
+      if (pl.x <= pl.x0 || pl.x >= pl.x1) { pl.x = clamp(pl.x, pl.x0, pl.x1); pl.vx = -pl.vx; }
+      pl.dx = pl.x - ox;
+    }
+    updatePlayer(this, inp);
+    if (this.mode !== 'play') return;
+    this.stepShots();
+    this.stepSpawns();
+    for (const e of this.foes) updateFoe(e, this);
+    if (this.boss) this.boss.update(this);
+    this.stepEShots();
+    this.collide();
+    this.stepItems();
+    this.foes = this.foes.filter(e => !e.dead);
+    this.updateCamera();
+    this.touchChecks();
+    this.touchDoor();
+  }
+
+  stepShots() {
+    const lv = this.lv, p = this.p;
+    for (const s of this.shots) {
+      s.t++;
+      if (s.kind === 'bubble') {
+        s.x += s.vx; s.y += s.vy;
+        if (s.deflected) s.vy += 0.2;
+        if (!s.deflected && lv.solid(Math.floor((s.x + 3) / T), Math.floor((s.y + 3) / T))) { s.dead = true; this.burst(s.x + 3, s.y + 3, 'spark', 3); }
+      } else if (s.kind === 'shell') {
+        if (s.t < 26) s.x += s.vx * (1 - s.t / 30);
+        else {
+          const dx = p.x + p.w / 2 - (s.x + 6), dy = p.y + 10 - (s.y + 6), d = Math.hypot(dx, dy) || 1;
+          const sp = Math.min(4.2, (s.t - 26) * 0.25);
+          s.x += (dx / d) * sp; s.y += (dy / d) * sp;
+          if (d < 10 || s.t > 240) s.dead = true;
+        }
+      }
+      if (s.x < this.camX - 24 || s.x > this.camX + W + 24 || s.y < this.camY - 24 || s.y > this.camY + H + 24) s.dead = true;
+    }
+    this.shots = this.shots.filter(s => !s.dead);
+  }
+
+  stepEShots() {
+    const lv = this.lv;
+    for (const s of this.eshots) {
+      s.t++;
+      if (s.kind === 'claw') {
+        s.spin += 0.3;
+        const b = s.boss;
+        if (s.t < 36) s.x += s.vx * (1 - s.t / 40);
+        else {
+          const dx = b.x + b.w / 2 - (s.x + 6), dy = b.y + 10 - (s.y + 5), d = Math.hypot(dx, dy) || 1;
+          const sp = Math.min(3.6, (s.t - 36) * 0.2);
+          s.x += (dx / d) * sp; s.y += (dy / d) * sp;
+          if (d < 12 || b.st === 'down') s.dead = true;
+        }
+      } else {
+        s.vy += s.grav || 0;
+        s.x += s.vx; s.y += s.vy;
+        if (lv.solid(Math.floor((s.x + 3) / T), Math.floor((s.y + 3) / T)) || s.t > 300) { s.dead = true; this.burst(s.x + 3, s.y + 3, 'bubble', 2); }
+      }
+    }
+    this.eshots = this.eshots.filter(s => !s.dead);
+  }
+
+  // Critters appear when their spot scrolls into view and come back after it scrolls away and returns.
+  stepSpawns() {
+    if (this.lock != null) return;
+    const vx0 = this.camX - 20, vx1 = this.camX + W + 20, vy0 = this.camY - 8, vy1 = this.camY + H + 8;
+    for (const s of this.spawns) {
+      const inView = s.x >= vx0 && s.x <= vx1 && s.y >= vy0 && s.y <= vy1;
+      const far = s.x < vx0 - 24 || s.x > vx1 + 24 || s.y < vy0 || s.y > vy1;
+      if (inView && s.armed && !s.active) {
+        s.active = spawnFoe(s, this);
+        this.foes.push(s.active);
+        s.armed = false;
+      } else if (far && !s.active) s.armed = true;
+    }
+    for (const e of this.foes) {
+      if (e.x + e.w < this.camX - 64 || e.x > this.camX + W + 64 || e.y > this.camY + H + 48 || e.y + e.h < this.camY - 48) {
+        e.dead = true; e.spawn.active = null;
+      }
+    }
+  }
+
+  collide() {
+    const p = this.p, hb = hurtBox(p), b = this.boss;
+    for (const s of this.shots) {
+      if (s.deflected) continue;
+      for (const e of this.foes) {
+        if (e.dead || !overlap(s, e)) continue;
+        if (s.pierce) {
+          if (e.lastShell === s && this.frame - e.hitAt < 14) continue;
+          e.lastShell = s; e.hitAt = this.frame;
+        }
+        this.hitFoe(e, s.kind === 'shell' ? 2 : 1);
+        if (!s.pierce) { s.dead = true; break; }
+      }
+      if (s.dead || !b || b.st === 'down' || !overlap(s, b)) continue;
+      if (b.armored()) {
+        s.deflected = true; s.vx = -s.vx * 0.7; s.vy = -2.2;
+        if (s.kind === 'shell') s.t = Math.max(s.t, 26);
+        this.ev('tink');
+      } else if (b.inv > 0) {
+        if (!s.pierce) s.dead = true;
+      } else {
+        b.hp = Math.max(0, b.hp - this.diff.bossHit);
+        b.inv = 14; b.flash = 10;
+        if (!s.pierce) s.dead = true;
+        this.burst(s.x + s.w / 2, s.y + s.h / 2, 'spark', 4);
+        this.ev('bosshit');
+        if (b.hp <= 0) this.bossDown();
+      }
+    }
+    this.shots = this.shots.filter(s => !s.dead);
+    if (this.mode !== 'play') return;
+    for (const e of this.foes) if (!e.dead && overlap(hb, e)) hurtPlayer(this, e.dmg);
+    for (const s of this.eshots) {
+      if (overlap(hb, s)) { hurtPlayer(this, s.dmg); if (s.kind !== 'claw') { s.dead = true; this.burst(s.x + 3, s.y + 3, 'bubble', 3); } }
+    }
+    if (b && b.st !== 'down' && overlap(hb, { x: b.x + 2, y: b.y + 2, w: b.w - 4, h: b.h - 2 })) hurtPlayer(this, 4);
+  }
+
+  hitFoe(e, dmg) {
+    e.hp -= dmg;
+    e.flash = 6;
+    if (e.hp > 0) { this.ev('hit'); return; }
+    e.dead = true;
+    e.spawn.active = null;
+    const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+    this.burst(cx, cy, 'spark', 8);
+    this.burst(cx, cy, 'goo', 5);
+    this.parts.push({ type: 'freed', kind: e.type, x: cx, y: cy, vx: 0, vy: -0.5, life: 70, max: 70, face: e.face });
+    this.ev('pop');
+    if (Math.random() < this.diff.dropChance) {
+      const shellLow = this.owned.includes('shell') && this.energy.shell < PLAYER.maxEnergy;
+      const r = Math.random();
+      const type = shellLow && r < 0.3 ? 'energy' : r > 0.86 ? 'bighp' : 'hp';
+      const s = type === 'bighp' ? 10 : 8;
+      this.items.push({ type, x: cx - s / 2, y: cy - s / 2, w: s, h: s, vy: -2, life: 480, fixed: false, got: false });
+    }
+  }
+
+  stepItems() {
+    const p = this.p;
+    for (const it of this.items) {
+      if (it.got) continue;
+      if (!it.fixed) {
+        it.vy = Math.min((it.vy || 0) + 0.15, 4);
+        moveBody(this.lv, it, 0, it.vy);
+        if (--it.life <= 0 || it.y > this.lv.h * T) { it.got = true; continue; }
+      }
+      if (!overlap(p, it)) continue;
+      it.got = true;
+      if (it.type === 'pearl') { this.pearls++; this.ev('pearl', { count: this.pearls }); }
+      else if (it.type === 'energy') { this.energy.shell = Math.min(PLAYER.maxEnergy, this.energy.shell + 8); this.ev('energy'); }
+      else { p.hp = Math.min(PLAYER.maxHp, p.hp + (it.type === 'bighp' ? 16 : 6)); this.ev('heal'); }
+      this.burst(it.x + it.w / 2, it.y + it.h / 2, 'spark', 5);
+    }
+    this.items = this.items.filter(i => i.fixed || !i.got);
+  }
+
+  touchChecks() {
+    const p = this.p, px = p.x + p.w / 2, py = p.y + p.h;
+    for (const c of this.checks) {
+      if (c.on || Math.abs(px - c.x) > 10 || Math.abs(py - c.y) > 20) continue;
+      for (const o of this.checks) o.on = false;
+      c.on = true;
+      this.check = c;
+      this.burst(c.x, c.y - 18, 'spark', 10);
+      this.ev('check');
+    }
+  }
+
+  touchDoor() {
+    const d = this.def.door, p = this.p;
+    if (this.bossStarted || this.bossDone || !d) return;
+    if (p.x + p.w >= d.tx * T - 0.5 && p.y + p.h > d.ty0 * T && p.state !== 'ladder') {
+      this.mode = 'door'; this.doorPhase = 'open'; this.doorAnim = 0;
+      this.shots = []; this.eshots = [];
+      this.ev('door');
+      this.ev('music', { song: null });
+    }
+  }
+
+  stepDoor() {
+    const d = this.def.door, p = this.p, lv = this.lv;
+    p.vy = Math.min(p.vy + PHYS.grav, PHYS.maxFall);
+    if (this.doorPhase === 'open') {
+      moveBody(lv, p, 0, p.vy); p.runT = 0;
+      this.doorAnim = Math.min(1, this.doorAnim + 1 / 22);
+      if (this.doorAnim >= 1) { lv.doorOpen = true; this.doorPhase = 'walk'; this.lock = this.def.arenaCam; this.bossStarted = true; }
+    } else if (this.doorPhase === 'walk') {
+      p.face = 1; p.vx = 1;
+      moveBody(lv, p, 1, p.vy); p.runT++; p.state = 'ground';
+      if (p.x >= (d.tx + 1) * T + 14) { this.doorPhase = 'close'; p.vx = 0; p.runT = 0; this.ev('door'); }
+    } else {
+      moveBody(lv, p, 0, p.vy);
+      this.doorAnim = Math.max(0, this.doorAnim - 1 / 22);
+      if (this.doorAnim <= 0) lv.doorOpen = false;
+      if (this.doorAnim <= 0 && Math.abs(this.camX - this.lock) < 1) this.startBoss();
+    }
+    this.updateCamera();
+  }
+
+  startBoss() {
+    this.boss = new Boss(this, this.def.bossAt, 28);
+    this.bossFill = 0;
+    this.mode = 'intro';
+    this.ev('music', { song: 'boss' });
+    this.ev('bossname', { who: this.boss.name });
+  }
+
+  stepIntro() {
+    const p = this.p;
+    p.vy = Math.min(p.vy + PHYS.grav, PHYS.maxFall);
+    moveBody(this.lv, p, 0, p.vy);
+    p.vx = 0; p.runT = 0;
+    if (p.invuln > 0) p.invuln--;
+    this.boss.update(this);
+    if (this.boss.st === 'idle' && this.frame % 2 === 0) {
+      this.bossFill++;
+      if (this.bossFill % 2 === 0) this.ev('fill');
+      if (this.bossFill >= this.boss.maxHp) { this.mode = 'play'; this.ev('fight'); }
+    }
+  }
+
+  bossDown() {
+    this.mode = 'win';
+    this.winT = 0;
+    this.boss.set('down');
+    this.boss.flash = 0;
+    this.shots = []; this.eshots = [];
+    this.bossDone = true;
+    this.ev('bossdown');
+    this.ev('music', { song: null });
+  }
+
+  stepWin() {
+    const p = this.p;
+    p.vy = Math.min(p.vy + PHYS.grav, PHYS.maxFall);
+    moveBody(this.lv, p, 0, p.vy);
+    p.vx = 0; p.runT = 0; p.shootT = 0;
+    if (p.invuln > 0) p.invuln--;
+    this.boss.update(this);
+    if (++this.winT === 230) { this.mode = 'done'; this.ev('clear', { pearls: this.pearls, total: this.pearlTotal }); }
+  }
+
+  updateCamera(snap) {
+    const p = this.p, lv = this.lv;
+    let maxX = lv.w * T - W;
+    if (!this.bossStarted && this.def.door) maxX = Math.min(maxX, (this.def.door.tx + 1) * T - W);
+    const tx = this.lock != null ? this.lock : clamp(p.x + p.w / 2 - W / 2, 0, maxX);
+    const ty = clamp(Math.floor((p.y + p.h / 2) / ROOM_H) * ROOM_H, 0, lv.h * T - H);
+    if (snap) { this.camX = tx; this.camY = ty; return; }
+    this.camX = this.lock != null ? this.camX + clamp(tx - this.camX, -3, 3) : tx;
+    this.camY += clamp(ty - this.camY, -8, 8);
+  }
+
+  burst(x, y, type, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 0.4 + Math.random() * (type === 'dust' ? 1 : 1.6);
+      const life = 24 + Math.random() * 24;
+      this.parts.push({
+        type, x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - (type === 'goo' ? 1.2 : 0),
+        life, max: life, size: type === 'bubble' ? 1 + Math.floor(Math.random() * 3) : 1,
+      });
+    }
+  }
+
+  stepParts() {
+    for (const q of this.parts) {
+      q.life--;
+      q.x += q.vx; q.y += q.vy;
+      if (q.type === 'goo') q.vy += 0.12;
+      else if (q.type === 'bubble') { q.vx *= 0.96; q.vy = q.vy * 0.96 - 0.03; }
+      else if (q.type === 'freed') q.x += Math.sin(q.life * 0.2) * 0.4;
+      else { q.vx *= 0.92; q.vy *= 0.92; }
+    }
+    this.parts = this.parts.filter(q => q.life > 0);
+  }
+}
+
+return { Game };
+})();
+__m['js/levels/reef1.js'] = (() => {
+// Stage 1, Glowing Grotto: a lower cave, a kelp climb to the upper reef, a drop back down, then Pinchwell's gate.
+// The map is carved out of solid rock with rectangles, which keeps every row the same length.
+// Entity rows (ty) are the tile a walker stands in, or a floater's middle.
+const COLS = 180, ROWS = 24;
+
+function build() {
+  const g = Array.from({ length: ROWS }, () => Array(COLS).fill('#'));
+  const ents = [];
+  const fill = (x0, y0, x1, y1, ch) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y][x] = ch; };
+  const air = (x0, y0, x1, y1) => fill(x0, y0, x1, y1, '.');
+  const e = (type, tx, ty, more) => ents.push({ type, tx, ty, ...more });
+
+  // Lower cave (bottom screen, floor at row 21).
+  air(1, 13, 63, 20);
+  e('check', 3, 20);
+  e('pearl', 9, 17); e('pearl', 10, 17); e('pearl', 11, 17);
+  e('crab', 15, 20);
+  air(20, 21, 22, 23);                     // first gap
+  fill(26, 19, 28, 20, '#');               // a step
+  e('pearl', 27, 17);
+  e('jelly', 32, 16);
+  fill(36, 20, 38, 20, '^');               // urchin patch
+  e('crab', 42, 20);
+  air(46, 21, 51, 23);                     // wide gap with a coral ledge in it
+  fill(48, 18, 49, 18, '=');
+  e('pearl', 48, 16); e('pearl', 49, 16);
+  e('jelly', 51, 14);
+  e('anemone', 56, 20);
+  e('hp', 58, 20);
+  air(61, 9, 61, 12);                      // kelp ladder up through the ceiling
+  fill(61, 9, 61, 20, 'H');
+
+  // Upper reef (top screen, floor at row 9).
+  air(56, 1, 122, 8);
+  e('pearl', 57, 7);
+  e('check', 64, 8);
+  e('pearl', 67, 6); e('pearl', 68, 6);
+  e('puffer', 71, 5);
+  air(74, 9, 76, 10); fill(74, 10, 76, 10, '^');   // small urchin trough
+  fill(80, 7, 82, 8, '#'); e('anemone', 81, 6);
+  air(86, 9, 95, 10); fill(86, 10, 95, 10, '^');   // long trough, crossed on a raft
+  e('plat', 86, 9, { range: 8 });
+  e('pearl', 89, 6); e('pearl', 90, 6); e('pearl', 91, 6);
+  e('jelly', 92, 4);
+  e('puffer', 100, 4);
+  e('crab', 104, 8);
+  fill(106, 6, 107, 6, '='); fill(110, 4, 111, 4, '=');
+  e('pearl', 107, 5); e('bighp', 111, 3);
+  air(116, 9, 117, 12);                    // drop back down
+  e('pearl', 116, 7);
+
+  // Last stretch (bottom screen) and the boss arena.
+  air(112, 13, 159, 20);
+  e('check', 120, 20);
+  e('crab', 127, 20);
+  fill(131, 19, 132, 20, '#'); e('pearl', 131, 17);
+  e('fish', 135, 16);
+  e('fish', 138, 14);
+  air(139, 21, 141, 23);
+  e('jelly', 140, 17);
+  e('anemone', 146, 20);
+  e('crab', 150, 20);
+  e('hp', 152, 20);
+  e('check', 155, 20);
+  e('bighp', 157, 20);
+  fill(160, 17, 160, 20, 'D');
+  air(161, 13, 178, 20);
+
+  return { rows: g.map(r => r.join('')), ents };
+}
+
+const reef1 = {
+  id: 'grotto',
+  name: 'Glowing Grotto',
+  boss: 'Pinchwell',
+  ...build(),
+  door: { tx: 160, ty0: 17, ty1: 20 },
+  arenaCam: 160 * 16,
+  bossAt: { tx: 171, ty: 20 },
+};
+
+return { reef1 };
+})();
+__m['js/core/rng.js'] = (() => {
+// Small seeded random number generator (mulberry32), so decorations look the same every visit.
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+return { rng };
+})();
+__m['js/render2d/art.js'] = (() => {
+// All the pictures, drawn in code: Pip from pixel strings, critters and the boss from crisp pixel shapes.
+const { WEAPONS } = __m['js/core/config.js'];
+
+const OUT = '#1b1446';
+const GOO = '#3b2558', GOO_HI = '#7d5fa6', GOO_GREEN = '#9be15d';
+
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  return c;
+}
+
+// Filled pixel disc and ellipse with hard edges (no anti-aliasing), so they stay crisp when scaled up.
+function disc(c, cx, cy, r, col) { ellipse(c, cx, cy, r, r, col); }
+function ellipse(c, cx, cy, rx, ry, col) {
+  c.fillStyle = col;
+  for (let y = -ry; y <= ry; y++) {
+    const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry + 0.5))));
+    c.fillRect(Math.round(cx - w), Math.round(cy + y), w * 2 + 1, 1);
+  }
+}
+function rect(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+
+// A white copy of a sprite, shown for a frame or two when something is hit.
+function silhouette(src, col = '#ffffff') {
+  const c = canvas(src.width, src.height), x = c.getContext('2d');
+  x.drawImage(src, 0, 0);
+  x.globalCompositeOperation = 'source-in';
+  x.fillStyle = col;
+  x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+/* ---------- Pip ---------- */
+
+const HEAD = [
+  '.....oooooo.....',
+  '...oohhhhhhoo...',
+  '..ohHHhhhhhhho..',
+  '.ohHaaaaaaaakho.',
+  '.ohHaakkkekkeho.',
+  '.ohhakkkkekkeho.',
+  '.ohhkkpkkkkkkho.',
+  '.ohhhkkkkkmmkho.',
+  '..ohhhkkkkkkho..',
+  '...oohhhhhhoo...',
+  '.....oooooo.....',
+];
+const TORSO = [
+  '....ooyyyyoo....',
+  '...osssssssso...',
+  '...oSssssssSo...',
+  '...oSssyyssSo...',
+  '...oSssssssSo...',
+  '...ooyyyyyyoo...',
+  '....osssssso....',
+];
+const LEGS = {
+  stand: ['....oso..oso....', '....oso..oso....', '...ottto.ottto..', '...ooooo.ooooo..'],
+  run1: ['...oso....oso...', '..oso......oso..', '.ottto.....ottto', '.ooooo.....ooooo'],
+  run2: ['....osso.oso....', '....oso..ottto..', '...ottto.ooooo..', '...ooooo........'],
+  jump: ['...oso....oso...', '..ottto..ottto..', '..ooooo..ooooo..', '................'],
+};
+const ARM_DOWN = ['oso', 'oso', 'oso', 'oko', '.o.'];
+const ARM_SHOOT = ['oooooo..', 'osssbbbo', 'osssbbbo', 'oooooo..'];
+const ARM_UP = ['oko', 'oso', 'oso', 'oso', 'oso', 'oso'];
+
+function paint(c, rows, ox, oy, pal) {
+  rows.forEach((r, y) => {
+    for (let x = 0; x < r.length; x++) {
+      const ch = r[x];
+      if (ch === '.') continue;
+      c.fillStyle = pal[ch];
+      c.fillRect(ox + x, oy + y, 1, 1);
+    }
+  });
+}
+
+// Each frame is 24x22 with Pip's middle at x=11 and feet on the bottom row.
+function buildPlayerSprites() {
+  const out = {};
+  for (const w of Object.values(WEAPONS)) {
+    const pal = {
+      o: OUT, h: '#8ff8ff', H: '#ffffff', k: '#ffd2a8', a: '#7b3cff', e: OUT, p: '#ff8fb0', m: '#c2185b',
+      y: '#ffe14d', t: '#19e3c3', b: '#19e3c3', s: w.suit[0], S: w.suit[1],
+    };
+    const make = (legs, arm, headRows) => {
+      const cv = canvas(24, 22), c = cv.getContext('2d');
+      if (arm === 'up') paint(c, ARM_UP, 17, 4, pal);
+      paint(c, headRows || HEAD, 3, 0, pal);
+      paint(c, TORSO, 3, 11, pal);
+      paint(c, LEGS[legs], 3, 18, pal);
+      if (arm === 'down') paint(c, ARM_DOWN, 13, 12, pal);
+      if (arm === 'shoot') paint(c, ARM_SHOOT, 12, 13, pal);
+      return cv;
+    };
+    const blink = HEAD.map((r, i) => (i === 4 ? r.replace(/e/g, 'k') : i === 5 ? r.replace(/e/g, 'o') : r));
+    const ouch = HEAD.map((r, i) => (i === 4 ? r.replace(/e/g, 'o') : i === 5 ? r.replace(/e/g, 'k') : i === 7 ? r.replace(/mm/, 'oo') : r));
+    const set = {
+      stand: make('stand', 'down'), blink: make('stand', 'down', blink), standS: make('stand', 'shoot'),
+      run1: make('run1', 'down'), run1S: make('run1', 'shoot'), run2: make('run2', 'down'), run2S: make('run2', 'shoot'),
+      jump: make('jump', 'down'), jumpS: make('jump', 'shoot'), climb: make('jump', 'up'), hurt: make('jump', 'up', ouch),
+    };
+    set.white = silhouette(set.stand);
+    out[w.id] = set;
+  }
+  return out;
+}
+
+/* ---------- Critters ---------- */
+
+const CLEAN = {
+  crab: { b: '#ff6b3d', d: '#c2410c', l: '#ffc9a0' },
+  jelly: { b: '#ff7ce0', d: '#c23fae', l: '#ffd2f6' },
+  puffer: { b: '#ffd23d', d: '#e08a00', l: '#fff3b0' },
+  anemone: { b: '#ff4d6d', d: '#b3203f', l: '#5dfcff' },
+  fish: { b: '#3dffb0', d: '#14b37a', l: '#d2fff0' },
+};
+const GUNK = {
+  crab: { b: '#9a6680', d: '#5e3556', l: '#c08fa8' },
+  jelly: { b: '#9a7aa8', d: '#5e4a72', l: '#c6b0d2' },
+  puffer: { b: '#a49a6a', d: '#6b6040', l: '#c8c09a' },
+  anemone: { b: '#8f5f78', d: '#5a3550', l: '#8fae96' },
+  fish: { b: '#6f9a8a', d: '#456b5e', l: '#a8c6ba' },
+};
+
+function goo(c, blobs) {
+  for (const [x, y, r] of blobs) {
+    disc(c, x, y, r, GOO);
+    rect(c, x - 1, y - r + 1, 1, 1, GOO_HI);
+    rect(c, x + 1, y + r, 1, 2, GOO);
+  }
+  rect(c, blobs[0][0] + 1, blobs[0][1] - 1, 1, 1, GOO_GREEN);
+}
+
+function eye(c, x, y) { rect(c, x - 1, y - 1, 3, 3, '#ffffff'); rect(c, x, y, 1, 1, OUT); }
+
+function crab(c, f, P, clean) {
+  for (let i = 0; i < 3; i++) {
+    const lift = (f + i) % 2;
+    rect(c, 5 + i * 5, 11 + lift, 2, 4 - lift, OUT);
+  }
+  ellipse(c, 11, 9, 8, 5, OUT);
+  ellipse(c, 11, 9, 7, 4, P.b);
+  rect(c, 6, 6, 10, 1, P.l);
+  rect(c, 5, 12, 12, 1, P.d);
+  rect(c, 8, 2, 1, 5, OUT); rect(c, 14, 2, 1, 5, OUT);
+  eye(c, 8, 2); eye(c, 14, 2);
+  disc(c, 2, 6 - f, 3, OUT); disc(c, 2, 6 - f, 2, P.b); rect(c, 0, 5 - f, 2, 1, OUT);
+  disc(c, 20, 5 + f, 3, OUT); disc(c, 20, 5 + f, 2, P.b); rect(c, 20, 4 + f, 2, 1, OUT);
+  if (clean) rect(c, 10, 10, 3, 1, OUT);
+  else goo(c, [[9, 6, 3], [15, 8, 2]]);
+}
+
+function jelly(c, f, P, clean) {
+  ellipse(c, 9, 8, 8, 7, OUT);
+  ellipse(c, 9, 8, 7, 6, P.b);
+  c.clearRect(0, 9, 18, 7);
+  rect(c, 2, 8, 15, 2, OUT);
+  rect(c, 3, 8, 13, 1, P.d);
+  ellipse(c, 7, 5, 3, 2, P.l);
+  for (let i = 0; i < 4; i++) {
+    const x = 4 + i * 3, wob = (f + i) % 2;
+    rect(c, x + wob, 10, 1, 3, P.b); rect(c, x + 1 - wob, 13, 1, 3, P.b);
+  }
+  eye(c, 6, 6); eye(c, 12, 6);
+  if (!clean) goo(c, [[11, 3, 2], [5, 4, 1]]);
+}
+
+function puffer(c, f, P, clean, big) {
+  const r = big ? 9 : 6, cx = big ? 11 : 8, cy = big ? 11 : 8;
+  if (big) {
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2 + f * 0.13;
+      rect(c, Math.round(cx + Math.cos(ang) * (r + 1.5)), Math.round(cy + Math.sin(ang) * (r + 1.5)), 1, 1, P.d);
+    }
+  }
+  disc(c, cx, cy, r, OUT);
+  disc(c, cx, cy, r - 1, P.b);
+  ellipse(c, cx, cy + Math.ceil(r / 2), r - 2, Math.floor(r / 3), P.l);
+  rect(c, cx - 2, cy - r + 2, 3, 1, P.l);
+  eye(c, cx + 3, cy - 2);
+  rect(c, cx - r - 1, cy - 1 + f, 2, 3, P.d);
+  rect(c, cx + r - 1, cy + 1, 1, 2, OUT);
+  if (!clean) goo(c, [[cx - 2, cy - 3, big ? 3 : 2], [cx + 1, cy + 3, 1]]);
+}
+
+function anemone(c, f, P, clean, open) {
+  ellipse(c, 9, 13, 8, 4, OUT);
+  ellipse(c, 9, 13, 7, 3, P.b);
+  rect(c, 3, 15, 13, 2, P.d);
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const x = 3 + i * 2.4, lean = open ? (i - 2.5) * 0.9 : Math.sin(f * 2 + i) * 0.6;
+    for (let k = 0; k < 6; k++) {
+      rect(c, Math.round(x + lean * k * 0.4), 10 - k, 2, 1, k > 3 ? '#ffffff' : P.l);
+    }
+  }
+  if (!clean) goo(c, [[7, 12, 2], [12, 13, 2]]);
+}
+
+function fish(c, f, P, clean) {
+  ellipse(c, 8, 5, 6, 4, OUT);
+  ellipse(c, 8, 5, 5, 3, P.b);
+  rect(c, 4, 7, 8, 1, P.d);
+  rect(c, 0, 2 + f, 2, 6 - f * 2, OUT); rect(c, 1, 3 + f, 2, 4 - f * 2, P.d);
+  rect(c, 7, 1, 3, 1, P.l);
+  eye(c, 11, 4);
+  if (!clean) goo(c, [[7, 3, 2]]);
+}
+
+// sprites[type][clean 0|1] = [frame0, frame1] (+ white copies); puffer and anemone get extra poses.
+function buildFoeSprites() {
+  const spec = {
+    crab: [22, 16, crab], jelly: [18, 16, jelly], fish: [16, 10, fish],
+  };
+  const out = {};
+  for (const [type, [w, h, fn]] of Object.entries(spec)) {
+    out[type] = [0, 1].map(clean => [0, 1].map(f => { const cv = canvas(w, h); fn(cv.getContext('2d'), f, clean ? CLEAN[type] : GUNK[type], clean); return cv; }));
+  }
+  out.puffer = [0, 1].map(clean => [false, true].map(big => [0, 1].map(f => {
+    const cv = canvas(big ? 23 : 17, big ? 23 : 17); puffer(cv.getContext('2d'), f, clean ? CLEAN.puffer : GUNK.puffer, clean, big); return cv;
+  })));
+  out.anemone = [0, 1].map(clean => [false, true].map(open => [0, 1].map(f => {
+    const cv = canvas(18, 17); anemone(cv.getContext('2d'), f, clean ? CLEAN.anemone : GUNK.anemone, clean, open); return cv;
+  })));
+  out.white = {};
+  for (const type of Object.keys(spec)) out.white[type] = silhouette(out[type][0][0]);
+  out.white.puffer = [silhouette(out.puffer[0][0][0]), silhouette(out.puffer[0][1][0])];
+  out.white.anemone = silhouette(out.anemone[0][0][0]);
+  return out;
+}
+
+/* ---------- Pinchwell ---------- */
+
+const BOSS_CLEAN = { shell: '#ff5fa8', shellD: '#b8156a', swirl: '#ffd1ea', spike: '#ffe14d', body: '#ff8a3d', bodyD: '#c8590b', bodyL: '#ffc9a0' };
+const BOSS_GUNK = { shell: '#6e4f86', shellD: '#43305a', swirl: '#9a82b0', spike: '#8a8060', body: '#8a6a6a', bodyD: '#5a4048', bodyL: '#b09090' };
+
+// Draws Pinchwell facing right into a 52x42 canvas, feet on the bottom row.
+function paintBoss(c, b, pal, gunky, frame) {
+  const tucked = b.tucked();
+  const rolling = b.st === 'roll' && b.t >= 30;
+  const shake = (b.st === 'roll' && b.t < 30) || b.st === 'down' && b.t < 120 ? (frame % 4 < 2 ? 1 : -1) : 0;
+  const sx = 20 + shake, sy = 25;
+  const ang = rolling ? b.angle : 0;
+  // legs and body (hidden while tucked into the shell)
+  if (!tucked) {
+    for (let i = 0; i < 3; i++) rect(c, 28 + i * 5, 34 + ((frame >> 3) + i) % 2, 2, 8 - ((frame >> 3) + i) % 2, OUT);
+    ellipse(c, 36, 30, 11, 8, OUT);
+    ellipse(c, 36, 30, 10, 7, pal.body);
+    rect(c, 29, 25, 13, 2, pal.bodyL);
+    rect(c, 29, 35, 14, 1, pal.bodyD);
+    rect(c, 37, 14, 1, 10, OUT); rect(c, 43, 15, 1, 9, OUT);
+    disc(c, 37, 13, 2, '#ffffff'); disc(c, 43, 14, 2, '#ffffff');
+    rect(c, 38, 13, 1, 2, OUT); rect(c, 44, 14, 1, 2, OUT);
+    if (b.st === 'down' && b.t > 130) { rect(c, 34, 32, 6, 1, OUT); rect(c, 33, 31, 1, 1, OUT); rect(c, 40, 31, 1, 1, OUT); }
+    // big claw (missing while thrown)
+    if (!b.claw) {
+      const raise = b.st === 'throw' && b.t < 22 ? -4 : b.st === 'pose' ? -3 + (frame >> 3) % 2 : 0;
+      disc(c, 46, 27 + raise, 6, OUT);
+      disc(c, 46, 27 + raise, 5, pal.body);
+      rect(c, 46, 25 + raise, 6, 2, OUT);
+      rect(c, 43, 24 + raise, 3, 1, pal.bodyL);
+    } else rect(c, 44, 28, 3, 3, pal.bodyD);
+    disc(c, 32, 36, 3, OUT); disc(c, 32, 36, 2, pal.body);
+  }
+  // shell with a turning spiral
+  disc(c, sx, sy, 16, OUT);
+  disc(c, sx, sy, 15, pal.shell);
+  ellipse(c, sx, sy + 9, 12, 4, pal.shellD);
+  for (let a = 0; a < 11; a += 0.22) {
+    const r = 13 - a * 1.1;
+    if (r < 1) break;
+    rect(c, Math.round(sx + Math.cos(a + ang) * r), Math.round(sy + Math.sin(a + ang) * r), 2, 2, pal.swirl);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = -2.6 + i * 0.55 + ang;
+    const x = Math.round(sx + Math.cos(a) * 16), y = Math.round(sy + Math.sin(a) * 16);
+    rect(c, x - 1, y - 1, 3, 3, OUT); rect(c, x, y - 2, 1, 2, pal.spike); rect(c, x, y, 1, 1, pal.spike);
+  }
+  if (gunky) {
+    goo(c, [[14 + shake, 15, 4], [26 + shake, 20, 3], [17 + shake, 30, 3]]);
+    if (!tucked) goo(c, [[34, 27, 3], [44, 30, 2]]);
+    rect(c, 22 + shake, 37, 2, 4, GOO); rect(c, 10 + shake, 33, 2, 3, GOO);
+  }
+}
+
+function buildBossPainter() {
+  const cv = canvas(52, 42), c = cv.getContext('2d');
+  const tmp = canvas(52, 42), t = tmp.getContext('2d');
+  return (b, frame, white) => {
+    c.clearRect(0, 0, 52, 42);
+    paintBoss(c, b, BOSS_GUNK, b.clean < 1, frame);
+    if (b.clean > 0) {
+      t.clearRect(0, 0, 52, 42);
+      paintBoss(t, b, BOSS_CLEAN, false, frame);
+      c.globalAlpha = b.clean;
+      c.drawImage(tmp, 0, 0);
+      c.globalAlpha = 1;
+    }
+    if (white) {
+      c.globalCompositeOperation = 'source-atop';
+      c.fillStyle = 'rgba(255,255,255,0.85)';
+      c.fillRect(0, 0, 52, 42);
+      c.globalCompositeOperation = 'source-over';
+    }
+    return cv;
+  };
+}
+
+// Portrait of Pinchwell for the stage select card.
+function bossPortrait(clean) {
+  const cv = canvas(52, 42);
+  const fake = { st: 'pose', t: 0, angle: 0, claw: null, tucked: () => false };
+  paintBoss(cv.getContext('2d'), fake, clean ? BOSS_CLEAN : BOSS_GUNK, !clean, 0);
+  return cv;
+}
+
+/* ---------- Small things ---------- */
+
+function heart(c, x, y, big, col = '#ff3d6e') {
+  const rows = big
+    ? ['.oo...oo.', 'ollo.oxxo', 'olxxoxxxo', 'oxxxxxxxo', '.oxxxxxo.', '..oxxxo..', '...oxo...', '....o....']
+    : ['.o.o.', 'olxxo', 'oxxxo', '.oxo.', '..o..'];
+  paint(c, rows, x, y, { o: OUT, x: col, l: '#ffd1dc' });
+}
+
+function ring(c, cx, cy, r, col) {
+  c.fillStyle = col;
+  if (r <= 1) { c.fillRect(cx, cy, 1, 1); return; }
+  for (let a = 0; a < 16; a++) {
+    const t = (a / 16) * Math.PI * 2;
+    c.fillRect(Math.round(cx + Math.cos(t) * r), Math.round(cy + Math.sin(t) * r), 1, 1);
+  }
+  c.fillRect(Math.round(cx - r / 2), Math.round(cy - r / 2), 1, 1);
+}
+
+return { OUT, GOO, canvas, disc, ellipse, rect, silhouette, buildPlayerSprites, buildFoeSprites, paintBoss, buildBossPainter, bossPortrait, heart, ring };
+})();
+__m['js/render2d/renderer.js'] = (() => {
+// Draws a Game onto a 320x192 canvas: background, reef tiles, critters, Pip, effects and the health bars.
+const { W, H, T, PLAYER, WEAPONS } = __m['js/core/config.js'];
+const { rng } = __m['js/core/rng.js'];
+const { OUT, canvas, disc, ellipse, rect, buildPlayerSprites, buildFoeSprites, buildBossPainter, heart, ring } = __m['js/render2d/art.js'];
+
+class Renderer {
+  constructor(cv) {
+    cv.width = W; cv.height = H;
+    this.c = cv.getContext('2d');
+    this.c.imageSmoothingEnabled = false;
+    this.pl = buildPlayerSprites();
+    this.fo = buildFoeSprites();
+    this.bossPaint = buildBossPainter();
+    this.bg = buildBackground();
+    const R = rng(3);
+    this.amb = Array.from({ length: 28 }, () => ({ x: R() * W, y: R() * H, r: R() < 0.3 ? 2 : 1, s: 0.15 + R() * 0.4, k: 0.3 + R() * 0.6 }));
+    this.dots = Array.from({ length: 40 }, () => ({ x: R() * 640, y: R() * H, p: R() * 6, c: ['#ff7ce0', '#5dfcff', '#ffe14d', '#9dff6a'][Math.floor(R() * 4)] }));
+    this.tiles = null;
+  }
+
+  setLevel(lv) { this.tiles = buildTiles(lv); }
+
+  drawIdle(frame) {
+    this.drawBg(frame * 0.6, 0, frame);
+  }
+
+  draw(g) {
+    const c = this.c;
+    const sh = g.shake > 0 ? (g.frame % 4 < 2 ? 2 : -2) * Math.min(1, g.shake / 6) : 0;
+    const ox = Math.round(g.camX + sh), oy = Math.round(g.camY);
+    this.drawBg(ox, oy, g.frame);
+    c.drawImage(this.tiles, ox, oy, W, H, 0, 0, W, H);
+    this.drawDoor(g, ox, oy);
+    for (const pl of g.plats) this.drawRaft(pl, ox, oy, g.frame);
+    for (const ck of g.checks) this.drawCheck(ck, ox, oy, g.frame);
+    for (const it of g.items) if (!it.got) this.drawItem(it, ox, oy, g.frame);
+    for (const e of g.foes) this.drawFoe(e, ox, oy);
+    if (g.boss) this.drawBoss(g, ox, oy);
+    this.drawPlayer(g, ox, oy);
+    for (const s of g.shots) this.drawShot(s, ox, oy, g.frame);
+    for (const s of g.eshots) this.drawEShot(s, ox, oy, g.frame);
+    this.drawParts(g, ox, oy);
+    this.drawHud(g);
+    if (g.mode === 'dying' && g.dieT > 70) {
+      c.globalAlpha = Math.min(1, (g.dieT - 70) / 40);
+      rect(c, 0, 0, W, H, '#0b1650');
+      c.globalAlpha = 1;
+    }
+  }
+
+  drawBg(ox, oy, frame) {
+    const c = this.c;
+    c.drawImage(this.bg.grad, 0, 0);
+    const lay = (img, k, y) => {
+      const x = -Math.floor((ox * k) % img.width);
+      c.drawImage(img, x, y); c.drawImage(img, x + img.width, y);
+    };
+    lay(this.bg.far, 0.15, Math.round(-oy * 0.04));
+    // light rays from the surface
+    c.globalAlpha = 0.07;
+    c.fillStyle = '#d8fbff';
+    for (let i = 0; i < 4; i++) {
+      const x = ((i * 113 - ox * 0.1 + Math.sin(frame * 0.01 + i) * 10) % 420 + 420) % 420 - 50;
+      c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 22, 0); c.lineTo(x + 76, H); c.lineTo(x + 38, H); c.fill();
+    }
+    c.globalAlpha = 1;
+    for (const d of this.dots) {
+      const x = ((d.x - ox * 0.3) % 640 + 640) % 640;
+      if (x > W) continue;
+      if (Math.sin(frame * 0.05 + d.p) > 0.2) rect(c, Math.round(x), Math.round(d.y), 1, 1, d.c);
+    }
+    lay(this.bg.mid, 0.4, Math.round(-oy * 0.08));
+    for (const b of this.amb) {
+      b.y -= b.s;
+      if (b.y < -4) { b.y = H + 4; b.x = Math.random() * W; }
+      const x = ((b.x - ox * b.k) % W + W) % W;
+      ring(c, Math.round(x + Math.sin(frame * 0.03 + b.x) * 2), Math.round(b.y), b.r, 'rgba(200,250,255,0.55)');
+    }
+  }
+
+  drawDoor(g, ox, oy) {
+    const d = g.def.door;
+    if (!d) return;
+    const c = this.c, x = d.tx * T - ox, y0 = d.ty0 * T - oy, full = (d.ty1 - d.ty0 + 1) * T;
+    const h = Math.round(full * (1 - g.doorAnim));
+    rect(c, x, y0 - 3, T, 3, '#ffe14d');
+    if (h <= 0) return;
+    rect(c, x + 1, y0, T - 2, h, '#ff4fa3');
+    for (let yy = 2; yy < h; yy += 5) { rect(c, x + 1, y0 + yy, T - 2, 1, '#b8156a'); rect(c, x + 3, y0 + yy + 1, T - 6, 1, '#ffd1ea'); }
+    rect(c, x, y0, 1, h, OUT); rect(c, x + T - 1, y0, 1, h, OUT);
+    rect(c, x + 6, y0 + Math.min(h - 6, full / 2 - 4), 4, 6, '#ffe14d');
+  }
+
+  drawRaft(pl, ox, oy, frame) {
+    const c = this.c, x = Math.round(pl.x - ox), y = Math.round(pl.y - oy);
+    rect(c, x, y, pl.w, pl.h, OUT);
+    rect(c, x + 1, y + 1, pl.w - 2, pl.h - 2, '#ffe14d');
+    rect(c, x + 1, y + 1, pl.w - 2, 1, '#fff6b0');
+    for (let i = 3; i < pl.w - 2; i += 6) rect(c, x + i, y + 2, 2, pl.h - 3, '#ff9f1c');
+    if (frame % 20 < 10) rect(c, x + 6 + (frame % 40 < 20 ? 0 : 16), y + pl.h + 1, 1, 1, '#c8faff');
+  }
+
+  drawCheck(ck, ox, oy, frame) {
+    const c = this.c, x = Math.round(ck.x - ox), y = Math.round(ck.y - oy);
+    if (x < -20 || x > W + 20) return;
+    rect(c, x - 1, y - 14, 3, 14, OUT); rect(c, x, y - 13, 1, 13, '#7a3cff');
+    rect(c, x - 3, y - 2, 7, 2, OUT);
+    if (ck.on) {
+      const r = 6 + (Math.sin(frame * 0.1) > 0 ? 1 : 0);
+      c.globalAlpha = 0.35; disc(c, x, y - 18, r + 2, '#fff3a0'); c.globalAlpha = 1;
+      disc(c, x, y - 18, 4, OUT); disc(c, x, y - 18, 3, '#ffe14d'); rect(c, x - 1, y - 20, 1, 1, '#ffffff');
+    } else {
+      disc(c, x, y - 18, 4, OUT); disc(c, x, y - 18, 3, '#4a63c8'); rect(c, x - 1, y - 20, 1, 1, '#9fb4ff');
+    }
+  }
+
+  drawItem(it, ox, oy, frame) {
+    if (!it.fixed && it.life < 120 && frame % 8 < 4) return;
+    const c = this.c, x = Math.round(it.x - ox), y = Math.round(it.y - oy);
+    if (x < -16 || x > W + 16) return;
+    if (it.type === 'pearl') {
+      const by = y + Math.round(Math.sin(frame * 0.08 + it.x) * 1.5);
+      c.globalAlpha = 0.3; disc(c, x + 4, by + 4, 5, '#ffd1f0'); c.globalAlpha = 1;
+      disc(c, x + 4, by + 4, 3, '#c47ab0'); disc(c, x + 4, by + 4, 2, '#fff0fb'); rect(c, x + 3, by + 3, 1, 1, '#ffffff');
+    } else if (it.type === 'energy') {
+      disc(c, x + 4, y + 4, 4, OUT); disc(c, x + 4, y + 4, 3, '#ffa21f'); rect(c, x + 3, y + 2, 2, 4, '#fff3c4');
+    } else heart(c, x, y, it.type === 'bighp');
+  }
+
+  drawFoe(e, ox, oy) {
+    const c = this.c, f = Math.floor(e.t / 10) % 2;
+    let spr;
+    if (e.type === 'puffer') spr = e.flash ? this.fo.white.puffer[e.st === 'puff' ? 1 : 0] : this.fo.puffer[0][e.st === 'puff' ? 1 : 0][f];
+    else if (e.type === 'anemone') spr = e.flash ? this.fo.white.anemone : this.fo.anemone[0][e.open ? 1 : 0][f];
+    else spr = e.flash ? this.fo.white[e.type] : this.fo[e.type][0][f];
+    const ground = e.type === 'crab' || e.type === 'anemone';
+    const x = Math.round(e.x + e.w / 2 - spr.width / 2 - ox);
+    const y = Math.round(ground ? e.y + e.h - spr.height + 1 - oy : e.y + e.h / 2 - spr.height / 2 - oy);
+    flipDraw(c, spr, x, y, e.face < 0 && e.type !== 'jelly');
+  }
+
+  drawBoss(g, ox, oy) {
+    const b = g.boss;
+    const white = b.flash > 0 && g.frame % 4 < 2;
+    const img = this.bossPaint(b, g.frame, white);
+    const cx = b.x + b.w / 2, x = Math.round(cx - ox - (b.face < 0 ? 52 - 28 : 28)), y = Math.round(b.y + b.h - 42 - oy);
+    flipDraw(this.c, img, x, y, b.face < 0);
+  }
+
+  drawPlayer(g, ox, oy) {
+    const p = g.p;
+    if (g.mode === 'dying') return;
+    if (p.invuln > 0 && p.hurt <= 0 && g.mode === 'play' && (g.frame >> 2) % 2 === 0) return;
+    const set = this.pl[g.weapon().id];
+    const sh = p.shootT > 0;
+    let key;
+    if (p.hurt > 0) key = 'hurt';
+    else if (p.state === 'ladder') key = sh ? 'jumpS' : 'climb';
+    else if (p.state !== 'ground') key = sh ? 'jumpS' : 'jump';
+    else if (p.runT > 0) key = (Math.floor(p.runT / 7) % 2 ? 'run2' : 'run1') + (sh ? 'S' : '');
+    else key = sh ? 'standS' : (p.t % 200 > 192 ? 'blink' : 'stand');
+    let flip = p.face < 0;
+    if (p.state === 'ladder' && !sh) flip = Math.floor(p.climb / 10) % 2 === 1;
+    const spr = p.hurt > 0 && g.frame % 4 < 2 ? set.white : set[key];
+    const x = Math.round(p.x + p.w / 2 - (flip ? 12 : 11) - ox), y = Math.round(p.y + p.h - 22 - oy + (p.landT > 3 ? 1 : 0));
+    flipDraw(this.c, spr, x, y, flip);
+  }
+
+  drawShot(s, ox, oy, frame) {
+    const c = this.c, x = Math.round(s.x - ox), y = Math.round(s.y - oy);
+    if (s.kind === 'bubble') {
+      disc(c, x + 3, y + 3, 3, '#3dd6ff'); disc(c, x + 3, y + 3, 2, '#bff9ff'); rect(c, x + 2, y + 1, 2, 1, '#ffffff');
+    } else {
+      const a = s.t * 0.45;
+      disc(c, x + 6, y + 6, 6, OUT); disc(c, x + 6, y + 6, 5, '#ffa21f');
+      for (let k = 0; k < 3; k++) rect(c, Math.round(x + 5 + Math.cos(a + k * 2.1) * 3), Math.round(y + 5 + Math.sin(a + k * 2.1) * 3), 2, 2, '#fff3c4');
+    }
+  }
+
+  drawEShot(s, ox, oy, frame) {
+    const c = this.c, x = Math.round(s.x - ox), y = Math.round(s.y - oy);
+    if (s.kind === 'claw') {
+      const a = s.spin;
+      disc(c, x + 6, y + 5, 6, OUT); disc(c, x + 6, y + 5, 5, '#ff8a3d');
+      rect(c, Math.round(x + 5 + Math.cos(a) * 4), Math.round(y + 4 + Math.sin(a) * 4), 3, 3, OUT);
+      rect(c, Math.round(x + 5 - Math.cos(a) * 2), Math.round(y + 4 - Math.sin(a) * 2), 2, 2, '#ffc9a0');
+    } else {
+      disc(c, x + 3, y + 3, 3, '#7a2fc9'); disc(c, x + 3, y + 3, 2, '#d9a3ff'); rect(c, x + 2, y + 1, 1, 1, '#ffffff');
+    }
+  }
+
+  drawParts(g, ox, oy) {
+    const c = this.c;
+    for (const q of g.parts) {
+      const x = Math.round(q.x - ox), y = Math.round(q.y - oy);
+      const a = q.life / q.max;
+      if (q.type === 'spark') {
+        const col = ['#ffffff', '#ffe14d', '#5dfcff', '#ff7ce0'][Math.floor(q.x + q.y) & 3];
+        rect(c, x, y - 1, 1, 3, col); rect(c, x - 1, y, 3, 1, col);
+      } else if (q.type === 'bubble') ring(c, x, y, q.size + (a < 0.3 ? 1 : 0), 'rgba(210,250,255,0.85)');
+      else if (q.type === 'goo') rect(c, x, y, 2, 2, Math.floor(q.max) % 2 ? '#3b2558' : '#9be15d');
+      else if (q.type === 'dust') { c.globalAlpha = a; rect(c, x, y, 2, 2, '#c8faff'); c.globalAlpha = 1; }
+      else if (q.type === 'freed') {
+        const set = this.fo[q.kind];
+        const spr = q.kind === 'puffer' || q.kind === 'anemone' ? set[1][0][Math.floor(q.life / 8) % 2] : set[1][Math.floor(q.life / 8) % 2];
+        c.globalAlpha = Math.min(1, a * 1.6);
+        flipDraw(c, spr, Math.round(x - spr.width / 2), Math.round(y - spr.height / 2), q.face < 0 && q.kind !== 'jelly');
+        if (q.life % 10 < 5) rect(c, x + 6, y - 8, 1, 1, '#ffffff');
+        c.globalAlpha = 1;
+      }
+    }
+  }
+
+  drawHud(g) {
+    const c = this.c, p = g.p;
+    bar(c, 8, 8, p.hp, PLAYER.maxHp, '#ffe14d', '#fff8c8');
+    const w = g.weapon();
+    if (w.cost) bar(c, 18, 8, g.energy[w.id], PLAYER.maxEnergy, w.bar, '#fff3d6');
+    if (g.boss) bar(c, 28, 8, g.mode === 'intro' ? g.bossFill : g.boss.hp, g.boss.maxHp, '#ff5fa8', '#ffd1ea');
+  }
+}
+
+function bar(c, x, y, val, max, col, hi) {
+  rect(c, x, y, 8, max * 2 + 3, OUT);
+  for (let i = 0; i < max; i++) {
+    const yy = y + max * 2 - i * 2;
+    rect(c, x + 1, yy, 6, 1, i < val ? col : '#3a2f6e');
+    if (i < val) rect(c, x + 3, yy, 2, 1, hi);
+  }
+}
+
+function flipDraw(c, img, x, y, flip) {
+  if (!flip) { c.drawImage(img, x, y); return; }
+  c.save();
+  c.translate(x + img.width, y);
+  c.scale(-1, 1);
+  c.drawImage(img, 0, 0);
+  c.restore();
+}
+
+/* ---------- Background ---------- */
+
+function buildBackground() {
+  const grad = canvas(W, H), gc = grad.getContext('2d');
+  const gr = gc.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#1d63d8'); gr.addColorStop(0.55, '#3a2bb0'); gr.addColorStop(1, '#2a1170');
+  gc.fillStyle = gr; gc.fillRect(0, 0, W, H);
+
+  const R = rng(11);
+  const far = canvas(512, H), fc = far.getContext('2d');
+  for (let i = 0; i < 10; i++) {
+    const x = i * 54 + R() * 20, h = 30 + R() * 60;
+    ellipse(fc, x, H, 22 + R() * 18, h, '#3346c0');
+    if (R() < 0.6) {
+      const bx = x + (R() - 0.5) * 20;
+      for (let k = 0; k < 4; k++) rect(fc, Math.round(bx + (k - 1.5) * 7), Math.round(H - h - 10 - R() * 24), 3, 60, '#3346c0');
+    }
+  }
+  const mid = canvas(512, H), mc = mid.getContext('2d');
+  const tips = ['#ff4fd8', '#3dfcff', '#ffe14d', '#9dff6a'];
+  for (let i = 0; i < 9; i++) {
+    const x = Math.round(i * 58 + R() * 24), base = H - 8 - R() * 20, tall = 20 + R() * 34, col = tips[i % 4];
+    // a branching coral fan
+    rect(mc, x, Math.round(base - tall), 3, Math.round(tall + 30), '#4d26a6');
+    for (let k = 0; k < 3; k++) {
+      const by = Math.round(base - tall * (0.3 + k * 0.25)), len = 6 + Math.round(R() * 8), dir = k % 2 ? 1 : -1;
+      rect(mc, dir > 0 ? x + 3 : x - len, by, len, 2, '#4d26a6');
+      rect(mc, dir > 0 ? x + 3 + len - 2 : x - len, by - 6, 2, 6, '#4d26a6');
+      disc(mc, dir > 0 ? x + 3 + len - 1 : x - len + 1, by - 7, 2, col);
+    }
+    disc(mc, x + 1, Math.round(base - tall), 2, col);
+    ellipse(mc, x + 20, H, 16, 10 + R() * 8, '#4d26a6');
+  }
+  return { grad, far, mid };
+}
+
+/* ---------- Reef tiles, drawn once per level ---------- */
+
+function buildTiles(lv) {
+  const cv = canvas(lv.w * T, lv.h * T), c = cv.getContext('2d');
+  const R = rng(5);
+  const rock = (x, y) => lv.at(x, y) === '#' || (y >= lv.h);
+  const depth = (tx, ty) => {
+    for (let r = 1; r <= 2; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (!rock(tx + dx, ty + dy)) return r;
+    }
+    return 3;
+  };
+  const base = ['', '#5a2aa8', '#43208a', '#2c1566'];
+  const speck = ['', '#6d3cc4', '#512a9e', '#361b78'];
+  for (let ty = 0; ty < lv.h; ty++) {
+    for (let tx = 0; tx < lv.w; tx++) {
+      const ch = lv.at(tx, ty), x = tx * T, y = ty * T;
+      if (ch === '#') {
+        const d = depth(tx, ty);
+        rect(c, x, y, T, T, base[d]);
+        for (let i = 0; i < 5; i++) rect(c, x + Math.floor(R() * 15), y + Math.floor(R() * 15), 2, 1, speck[d]);
+        if (R() < 0.3) rect(c, x + Math.floor(R() * 12), y + Math.floor(R() * 12), 3, 3, base[Math.min(3, d + 1)]);
+        if (!rock(tx - 1, ty)) { rect(c, x, y, 2, T, '#8a4dff'); rect(c, x, y, 1, T, '#b98cff'); }
+        if (!rock(tx + 1, ty)) { rect(c, x + T - 2, y, 2, T, '#8a4dff'); rect(c, x + T - 1, y, 1, T, '#b98cff'); }
+        if (!rock(tx, ty + 1)) {
+          rect(c, x, y + T - 2, T, 2, '#1e0b4a');
+          if (R() < 0.4) rect(c, x + 3 + Math.floor(R() * 10), y + T, 2, 2 + Math.floor(R() * 3), '#2c1566');
+        }
+        if (!rock(tx, ty - 1)) {
+          rect(c, x, y, T, 3, '#22e8d6');
+          rect(c, x, y, T, 1, '#c6fff8');
+          for (let i = 0; i < T; i++) if (R() < 0.35) rect(c, x + i, y + 3, 1, 1 + Math.floor(R() * 2), '#17b5c4');
+        }
+      } else if (ch === '=') {
+        rect(c, x, y, T, 7, '#1b1446');
+        rect(c, x, y + 1, T, 5, '#ff4fa3');
+        rect(c, x, y + 1, T, 1, '#ffd1ea');
+        rect(c, x, y + 5, T, 1, '#b8156a');
+        for (let i = 0; i < 3; i++) rect(c, x + 2 + Math.floor(R() * 12), y + 3, 1, 1, '#ffe14d');
+        if (R() < 0.6) rect(c, x + 4 + Math.floor(R() * 8), y + 7, 1, 2 + Math.floor(R() * 3), '#ff4fa3');
+      } else if (ch === 'H') {
+        rect(c, x + 3, y, 2, T, '#1a9e52'); rect(c, x + 11, y, 2, T, '#1a9e52');
+        rect(c, x + 4, y, 1, T, '#3dff8a'); rect(c, x + 12, y, 1, T, '#3dff8a');
+        for (let i = 1; i < T; i += 5) { rect(c, x + 5, y + i, 6, 2, '#b6ff5a'); rect(c, x + 5, y + i + 2, 6, 1, '#1a9e52'); }
+        if (ty % 2 === 0) { rect(c, x + 1, y + 6, 2, 1, '#3dff8a'); rect(c, x + 13, y + 11, 2, 1, '#3dff8a'); }
+        if (lv.ladderTop(tx, ty)) { disc(c, x + 4, y - 1, 2, '#3dff8a'); disc(c, x + 12, y - 1, 2, '#3dff8a'); }
+      } else if (ch === '^') {
+        for (const ux of [4, 12]) {
+          const cx = x + ux, cy = y + 12;
+          for (let a = 0; a < 9; a++) {
+            const ang = Math.PI + (a / 8) * Math.PI;
+            for (let r = 3; r <= 6; r++) rect(c, Math.round(cx + Math.cos(ang) * r), Math.round(cy + Math.sin(ang) * r), 1, 1, r === 6 ? '#ffd6ff' : '#ff4fe0');
+          }
+          disc(c, cx, cy, 3, '#5b1a8a'); disc(c, cx, cy + 1, 3, '#5b1a8a'); rect(c, cx - 1, cy - 2, 1, 1, '#c77dff');
+        }
+      }
+    }
+  }
+  // Decorations growing on top of the rock.
+  const decoCols = ['#ff5fa8', '#ffe14d', '#3dfcff', '#ff8a3d', '#9dff6a'];
+  for (let ty = 1; ty < lv.h; ty++) {
+    for (let tx = 0; tx < lv.w; tx++) {
+      if (lv.at(tx, ty) !== '#' || lv.at(tx, ty - 1) !== '.' || lv.at(tx, ty - 2) !== '.') continue;
+      if (R() > 0.42) continue;
+      const x = tx * T + 2 + Math.floor(R() * 10), y = ty * T, kind = Math.floor(R() * 5), col = decoCols[Math.floor(R() * 5)];
+      if (kind === 0) {
+        for (let b = 0; b < 3; b++) {
+          const h = 4 + Math.floor(R() * 6);
+          for (let k = 0; k < h; k++) rect(c, x + b * 2 + (k % 4 < 2 ? 0 : 1), y - 1 - k, 1, 1, k > h - 2 ? '#b6ff5a' : '#3dff8a');
+        }
+      } else if (kind === 1) {
+        rect(c, x + 2, y - 7, 2, 7, col);
+        rect(c, x, y - 6, 2, 1, col); rect(c, x, y - 9, 1, 3, col);
+        rect(c, x + 4, y - 4, 2, 1, col); rect(c, x + 5, y - 7, 1, 3, col);
+        rect(c, x + 2, y - 8, 2, 1, '#ffffff');
+      } else if (kind === 2) {
+        for (let k = 0; k < 3; k++) { const h = 3 + k * 2; rect(c, x + k * 3, y - h, 2, h, '#ffa21f'); rect(c, x + k * 3, y - h, 2, 1, '#fff3c4'); }
+      } else if (kind === 3) {
+        rect(c, x + 2, y - 3, 1, 3, '#2fbfb0');
+        disc(c, x + 2, y - 5, 2, col); rect(c, x + 1, y - 6, 1, 1, '#ffffff');
+      } else {
+        const sc = '#ff7a3d';
+        rect(c, x + 2, y - 3, 1, 3, sc); rect(c, x, y - 2, 5, 1, sc); rect(c, x + 1, y - 1, 1, 1, sc); rect(c, x + 3, y - 1, 1, 1, sc);
+      }
+    }
+  }
+  return cv;
+}
+
+return { Renderer };
+})();
+__m['js/input/input.js'] = (() => {
+// Keyboard, gamepad and on-screen touch controls, merged into one snapshot per game step.
+const KEYS = {
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+  KeyZ: 'jump', Space: 'jump', KeyK: 'jump',
+  KeyX: 'shoot', KeyJ: 'shoot',
+  KeyC: 'swap', KeyQ: 'swap', KeyE: 'swap',
+};
+const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'shoot', 'swap'];
+
+class Input {
+  constructor() {
+    this.keys = new Set();
+    this.touch = {};
+    this.latch = new Set();
+    this.prev = {};
+    this.active = false;   // only steal game keys while a stage is being played
+    addEventListener('keydown', e => {
+      const a = KEYS[e.code];
+      if (!a || !this.active || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      if (!e.repeat) this.latch.add(a);
+      this.keys.add(a);
+    });
+    addEventListener('keyup', e => { const a = KEYS[e.code]; if (a) this.keys.delete(a); });
+    addEventListener('blur', () => { this.keys.clear(); this.touch = {}; });
+  }
+
+  // D-pad: one finger, read by its angle from the pad's centre (diagonals allowed).
+  bindDpad(el) {
+    let id = null;
+    const set = e => {
+      const r = el.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const dead = r.width * 0.14;
+      const t = this.touch;
+      t.left = dx < -dead && Math.abs(dx) > Math.abs(dy) * 0.45;
+      t.right = dx > dead && Math.abs(dx) > Math.abs(dy) * 0.45;
+      t.up = dy < -dead && Math.abs(dy) > Math.abs(dx) * 0.6;
+      t.down = dy > dead && Math.abs(dy) > Math.abs(dx) * 0.6;
+      for (const k of ['left', 'right', 'up', 'down']) el.classList.toggle(k, !!t[k]);
+    };
+    const end = e => {
+      if (e.pointerId !== id) return;
+      id = null;
+      for (const k of ['left', 'right', 'up', 'down']) { this.touch[k] = false; el.classList.remove(k); }
+    };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); set(e); });
+    el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  bindButton(el, action) {
+    const ids = new Set();
+    const up = e => { ids.delete(e.pointerId); if (!ids.size) { this.touch[action] = false; el.classList.remove('on'); } };
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      ids.add(e.pointerId);
+      el.setPointerCapture(e.pointerId);
+      this.touch[action] = true; this.latch.add(action); el.classList.add('on');
+    });
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+
+  pad() {
+    const out = {};
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const gp of pads) {
+      if (!gp) continue;
+      const b = i => gp.buttons[i] && gp.buttons[i].pressed;
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      out.left ||= b(14) || ax < -0.4; out.right ||= b(15) || ax > 0.4;
+      out.up ||= b(12) || ay < -0.5; out.down ||= b(13) || ay > 0.5;
+      out.jump ||= b(0); out.shoot ||= b(2) || b(1); out.swap ||= b(3) || b(4) || b(5);
+      out.pause ||= b(9);
+    }
+    return out;
+  }
+
+  // Held state plus "pressed this step" edges. A tap shorter than one step still counts once.
+  poll() {
+    const pad = this.pad();
+    const out = {};
+    for (const a of ACTIONS) {
+      const held = this.keys.has(a) || !!this.touch[a] || !!pad[a];
+      out[a] = held || this.latch.has(a);
+      out[a + 'Pressed'] = (held && !this.prev[a]) || this.latch.has(a);
+      this.prev[a] = held;
+    }
+    out.pausePressed = !!pad.pause && !this.prev.pause;
+    this.prev.pause = !!pad.pause;
+    this.latch.clear();
+    return out;
+  }
+}
+
+return { Input };
+})();
+__m['js/audio/sound.js'] = (() => {
+// Chiptune sound effects and music made live with Web Audio: no sound files.
+const NOTE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+const freq = n => { const m = /^([A-G]#?)(\d)$/.exec(n); return 440 * 2 ** ((NOTE[m[1]] + (+m[2] + 1) * 12 - 69) / 12); };
+
+// Tokens are sixteenth notes: a note, '-' to hold the one before, '.' for a rest.
+const SONGS = {
+  title: {
+    bpm: 108,
+    lead: 'C5 - E5 - G5 - E5 - C6 - - - B5 - G5 - A5 - - - G5 - E5 - F5 - - - E5 - - - D5 - F5 - A5 - F5 - B5 - - - A5 - F5 - G5 - - - - - - - . . . . . . . .',
+    bass: 'C3 - . . G2 - . . C3 - . . G2 - . . F2 - . . C3 - . . F2 - . . C3 - . . D3 - . . A2 - . . D3 - . . A2 - . . G2 - . . D3 - . . G2 - . . B2 - . .',
+    drums: 'k . . . h . . . s . . . h . . . ',
+  },
+  stage: {
+    bpm: 140,
+    lead: 'E5 . G5 . C6 . G5 . A5 . G5 . E5 . D5 . C5 . D5 . E5 . G5 . E5 - - . . . . . ' +
+      'F5 . A5 . C6 . A5 . G5 . E5 . C5 . D5 . E5 - - . D5 - - . C5 - - - . . . . ' +
+      'A4 . C5 . E5 . A5 . G5 . E5 . C5 . E5 . F5 . E5 . D5 . C5 . D5 - - . . . . . ' +
+      'F5 . F5 . A5 . C6 . B5 . A5 . G5 . F5 . E5 - - . G5 - - . C6 - - - . . . . ',
+    bass: 'C3 . C4 . C3 . C4 . C3 . C4 . C3 . C4 . A2 . A3 . A2 . A3 . A2 . A3 . A2 . A3 . ' +
+      'F2 . F3 . F2 . F3 . F2 . F3 . F2 . F3 . G2 . G3 . G2 . G3 . G2 . G3 . G2 . G3 . ' +
+      'A2 . A3 . A2 . A3 . A2 . A3 . A2 . A3 . F2 . F3 . F2 . F3 . F2 . F3 . F2 . F3 . ' +
+      'D3 . D4 . D3 . D4 . D3 . D4 . D3 . D4 . G2 . G3 . G2 . G3 . G2 . B2 . D3 . G3 . ',
+    drums: 'k . h . s . h . k . k . s . h h ',
+  },
+  boss: {
+    bpm: 160,
+    lead: 'A4 . A4 . C5 . A4 . E5 . D5 . C5 . B4 . A4 . A4 . C5 . E5 . G5 - - . F5 - E5 . ' +
+      'F4 . F4 . A4 . F4 . C5 . B4 . A4 . G4 . E4 . G#4 . B4 . E5 . G#5 - - . E5 - - . ',
+    bass: 'A2 A2 A3 A2 A2 A2 A3 A2 A2 A2 A3 A2 A2 A2 A3 A2 A2 A2 A3 A2 A2 A2 A3 A2 A2 A2 A3 A2 G2 G2 G3 G2 ' +
+      'F2 F2 F3 F2 F2 F2 F3 F2 F2 F2 F3 F2 F2 F2 F3 F2 E2 E2 E3 E2 E2 E2 E3 E2 E2 E2 E3 E2 E2 E2 E3 E2 ',
+    drums: 'k . h k s . h . k . h k s . s s ',
+  },
+};
+
+function parse(str) {
+  const toks = str.trim().split(/\s+/);
+  return toks.map((t, i) => {
+    if (t === '-' || t === '.') return null;
+    let len = 1;
+    while (toks[i + len] === '-') len++;
+    return { f: freq(t), len };
+  });
+}
+for (const s of Object.values(SONGS)) { s.L = parse(s.lead); s.B = parse(s.bass); s.D = s.drums.trim().split(/\s+/); }
+
+class Sound {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.song = null;
+    this.want = null;
+  }
+
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.out = this.ctx.createGain(); this.out.gain.value = this.muted ? 0 : 0.5; this.out.connect(this.ctx.destination);
+      this.mus = this.ctx.createGain(); this.mus.gain.value = 0.32; this.mus.connect(this.out);
+      this.fx = this.ctx.createGain(); this.fx.gain.value = 0.7; this.fx.connect(this.out);
+      const len = this.ctx.sampleRate * 0.5, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
+      if (this.want) this.music(this.want);
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.out) this.out.gain.setTargetAtTime(m ? 0 : 0.5, this.ctx.currentTime, 0.02);
+  }
+
+  pause(p) { if (this.ctx) (p ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
+
+  tone(type, f0, f1, dur, vol, delay = 0, dest = this.fx) {
+    const c = this.ctx, t = c.currentTime + delay;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(dest);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  noise(dur, vol, cutoff, delay = 0, dest = this.fx, at) {
+    const c = this.ctx, t = at != null ? at : c.currentTime + delay;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noiseBuf; f.type = 'lowpass'; f.frequency.value = cutoff;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest);
+    s.start(t); s.stop(t + dur + 0.02);
+  }
+
+  sfx(name) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const T = (...a) => this.tone(...a);
+    switch (name) {
+      case 'jump': T('square', 330, 660, 0.09, 0.12); break;
+      case 'land': this.noise(0.04, 0.12, 900); break;
+      case 'shoot': T('sine', 620, 1250, 0.07, 0.22); break;
+      case 'shell': T('triangle', 300, 900, 0.12, 0.3); T('square', 600, 300, 0.08, 0.06, 0.05); break;
+      case 'empty': T('square', 160, 140, 0.08, 0.1); break;
+      case 'hit': T('square', 260, 120, 0.06, 0.12); break;
+      case 'pop': T('sine', 500, 1500, 0.12, 0.25); T('triangle', 1760, 2400, 0.1, 0.12, 0.07); break;
+      case 'hurt': T('square', 440, 110, 0.22, 0.16); this.noise(0.12, 0.15, 2000); break;
+      case 'pit': T('sine', 900, 200, 0.3, 0.2); break;
+      case 'heal': [660, 880, 1100, 1320].forEach((f, i) => T('triangle', f, f, 0.08, 0.2, i * 0.05)); break;
+      case 'energy': [500, 750, 1000].forEach((f, i) => T('square', f, f, 0.06, 0.08, i * 0.05)); break;
+      case 'pearl': T('sine', 1320, 1760, 0.08, 0.2); T('sine', 1760, 2640, 0.1, 0.15, 0.06); break;
+      case 'check': ['C6', 'E6', 'G6', 'C7'].forEach((n, i) => T('triangle', freq(n), freq(n), 0.12, 0.22, i * 0.07)); break;
+      case 'door': this.noise(0.45, 0.2, 400); T('square', 70, 50, 0.4, 0.08); break;
+      case 'thud': T('sine', 140, 40, 0.3, 0.45); this.noise(0.2, 0.25, 500); break;
+      case 'bjump': T('square', 120, 260, 0.15, 0.1); break;
+      case 'throw': T('sawtooth', 200, 500, 0.15, 0.08); break;
+      case 'roll': this.noise(0.5, 0.18, 700); T('triangle', 90, 160, 0.5, 0.15); break;
+      case 'ebubble': T('sine', 260, 520, 0.1, 0.12); break;
+      case 'puff': T('sine', 180, 520, 0.15, 0.2); break;
+      case 'bosshit': T('square', 330, 140, 0.08, 0.16); break;
+      case 'tink': T('triangle', 2200, 1800, 0.05, 0.2); break;
+      case 'fill': T('square', 880, 880, 0.03, 0.05); break;
+      case 'swap': T('triangle', 500, 1000, 0.08, 0.2); break;
+      case 'die': ['G5', 'E5', 'C5', 'G4', 'C4'].forEach((n, i) => T('triangle', freq(n), freq(n), 0.14, 0.22, i * 0.1)); break;
+      case 'bossdown': for (let i = 0; i < 8; i++) T('sine', 400 + i * 150, 900 + i * 200, 0.15, 0.15, i * 0.12); break;
+      case 'clear': ['C5', 'E5', 'G5', 'C6', 'G5', 'C6', 'E6', 'G6'].forEach((n, i) => T('square', freq(n), freq(n), i === 7 ? 0.5 : 0.12, 0.1, i * 0.11)); break;
+      case 'start': ['G5', 'C6'].forEach((n, i) => T('square', freq(n), freq(n), 0.12, 0.08, i * 0.1)); break;
+    }
+  }
+
+  music(name) {
+    this.want = name;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    this.song = null;
+    if (!name || !this.ctx) return;
+    const s = SONGS[name];
+    this.song = s;
+    this.step = 0;
+    this.next = this.ctx.currentTime + 0.08;
+    const dur = 60 / s.bpm / 4;
+    const tick = () => {
+      if (this.ctx.state !== 'running') { this.next = this.ctx.currentTime + 0.05; return; }
+      while (this.next < this.ctx.currentTime + 0.15) {
+        const t = this.next, i = this.step;
+        const l = s.L[i % s.L.length], b = s.B[i % s.B.length], d = s.D[i % s.D.length];
+        if (l) this.note('square', l.f, t, l.len * dur * 0.92, 0.12);
+        if (b) this.note('triangle', b.f, t, b.len * dur * 0.9, 0.3);
+        if (d === 'k') { this.noteAt('sine', 150, 45, t, 0.12, 0.5); }
+        else if (d === 's') this.noise(0.09, 0.22, 3500, 0, this.mus, t);
+        else if (d === 'h') this.noise(0.03, 0.07, 9000, 0, this.mus, t);
+        this.step++;
+        this.next += dur;
+      }
+    };
+    tick();
+    this.timer = setInterval(tick, 30);
+  }
+
+  note(type, f, t, dur, vol) { this.noteAt(type, f, f, t, dur, vol); }
+  noteAt(type, f0, f1, t, dur, vol) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(vol, t + dur * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.mus);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+}
+
+return { Sound };
+})();
+__m['js/main.js'] = (() => {
+// Wires the game to the page: menus, the fixed-step loop, sound, saving and screen fitting.
+const { W, H } = __m['js/core/config.js'];
+const { Game } = __m['js/core/game.js'];
+const { reef1 } = __m['js/levels/reef1.js'];
+const { Renderer } = __m['js/render2d/renderer.js'];
+const { bossPortrait } = __m['js/render2d/art.js'];
+const { Input } = __m['js/input/input.js'];
+const { Sound } = __m['js/audio/sound.js'];
+
+const $ = id => document.getElementById(id);
+const SAVE_KEY = 'neon-reef-rescue';
+const save = (() => {
+  const d = { diff: 'easy', owned: ['bubble'], cleared: {}, muted: false };
+  try { return Object.assign(d, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { return d; }
+})();
+const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private mode: play without saving */ } };
+
+const STAGES = [reef1];
+const game = new Game();
+const R = new Renderer($('cv'));
+const input = new Input();
+const snd = new Sound();
+let playing = false, paused = false, stage = reef1, toastT = 0;
+
+/* ---------- screen fitting and touch ---------- */
+
+const scr = $('screen');
+const isTouch = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (isTouch()) document.body.classList.add('touch');
+addEventListener('touchstart', () => { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); fit(); } }, { passive: true });
+
+function fit() {
+  const vw = innerWidth, vh = innerHeight;
+  const touch = document.body.classList.contains('touch');
+  const portrait = vh > vw * 1.05;
+  document.body.classList.toggle('portrait', portrait);
+  const reserve = touch && portrait ? Math.min(vh * 0.4, 280) : 0;
+  const margin = touch ? 0 : 32;
+  const s = Math.max(0.8, Math.min((vw - margin) / W, (vh - reserve - margin) / H));
+  scr.style.width = Math.floor(W * s) + 'px';
+  scr.style.height = Math.floor(H * s) + 'px';
+  scr.style.setProperty('--u', (W * s / 100).toFixed(2) + 'px');
+}
+addEventListener('resize', fit);
+addEventListener('orientationchange', () => setTimeout(fit, 200));
+fit();
+
+input.bindDpad($('dpad'));
+input.bindButton($('tJump'), 'jump');
+input.bindButton($('tShoot'), 'shoot');
+input.bindButton($('tSwap'), 'swap');
+for (const el of document.querySelectorAll('.pad, .screen')) el.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- menus ---------- */
+
+function show(id) {
+  for (const o of document.querySelectorAll('.ov')) o.classList.toggle('show', o.id === id);
+  document.body.classList.toggle('in-menu', !!id);
+  const first = id && $(id).querySelector('button:not([disabled])');
+  if (first && !document.body.classList.contains('touch')) first.focus({ preventScroll: true });
+}
+
+function setDiff(d) {
+  save.diff = d; store();
+  for (const b of document.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === d));
+  $('diffNote').textContent = d === 'easy'
+    ? 'Easy: bumps hurt half as much and Pinchwell goes down twice as fast.'
+    : 'Normal: closer to the classic challenge. Still no game over.';
+}
+for (const b of document.querySelectorAll('[data-diff]')) b.addEventListener('click', () => setDiff(b.dataset.diff));
+setDiff(save.diff === 'normal' ? 'normal' : 'easy');
+
+function buildSelect() {
+  const grid = $('stageGrid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const s = STAGES[i];
+    const b = document.createElement('button');
+    b.className = 'stagecard';
+    if (s) {
+      const done = save.cleared[s.id];
+      const art = bossPortrait(!!done);
+      art.className = 'portrait';
+      const name = document.createElement('b'); name.textContent = s.boss;
+      const place = document.createElement('span'); place.textContent = s.name;
+      const st = document.createElement('em');
+      st.textContent = done ? `Clean! ${done.pearls} of ${done.total} pearls` : 'Needs cleaning';
+      b.append(art, name, place, st);
+      if (done) b.classList.add('done');
+      b.addEventListener('click', () => { stage = s; startStage(); });
+    } else {
+      b.disabled = true;
+      b.classList.add('locked');
+      const q = document.createElement('i'); q.textContent = '?';
+      const name = document.createElement('b'); name.textContent = 'Coming soon';
+      b.append(q, name);
+    }
+    grid.append(b);
+  }
+}
+
+function startStage() {
+  snd.unlock();
+  game.start(stage, { diff: save.diff, owned: save.owned });
+  R.setLevel(game.lv);
+  playing = true; paused = false;
+  input.active = true;
+  show(null);
+  $('pearls').textContent = '0';
+  $('pearlTotal').textContent = '/' + game.pearlTotal;
+  setWeapon(game.weapon());
+  document.body.classList.toggle('one-weapon', game.owned.length < 2);
+  drain();
+}
+
+function setPaused(p) {
+  if (!playing || game.mode === 'done') return;
+  paused = p;
+  input.active = !p;
+  snd.pause(p);
+  show(p ? 'ovPause' : null);
+}
+
+function quit() {
+  playing = false; paused = false;
+  input.active = false;
+  snd.pause(false);
+  snd.music('title');
+  buildSelect();
+  show('ovSelect');
+}
+
+function setWeapon(w) {
+  $('wname').textContent = w.name;
+  $('wname').style.setProperty('--wc', w.suit[0]);
+  $('tSwap').style.setProperty('--wc', w.suit[0]);
+}
+
+function toast(text, big) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.toggle('big', !!big);
+  t.classList.add('show');
+  toastT = big ? 150 : 90;
+}
+
+function onClear(e) {
+  if (!save.owned.includes('shell')) save.owned.push('shell');
+  const prev = save.cleared[stage.id];
+  save.cleared[stage.id] = { pearls: Math.max(prev ? prev.pearls : 0, e.pearls), total: e.total };
+  store();
+  $('clearPearls').textContent = `You found ${e.pearls} of ${e.total} glow pearls.`;
+  input.active = false;
+  setTimeout(() => { snd.sfx('clear'); show('ovClear'); }, 250);
+  setTimeout(() => { if (!playing || game.mode === 'done') snd.music('title'); }, 1400);
+}
+
+/* ---------- events from the game ---------- */
+
+function drain() {
+  for (const e of game.events) {
+    switch (e.name) {
+      case 'music': snd.music(e.song); break;
+      case 'pearl': $('pearls').textContent = String(e.count); snd.sfx('pearl'); break;
+      case 'check': toast('Checkpoint!'); snd.sfx('check'); break;
+      case 'swap': setWeapon(e.weapon); toast(e.weapon.name); snd.sfx('swap'); break;
+      case 'start': toast('Shoot the gunky critters to set them free!'); snd.sfx('start'); break;
+      case 'bossname': toast('Pinchwell the hermit crab', true); break;
+      case 'respawn': toast('Back to the checkpoint. You can do it!'); break;
+      case 'hurt': if (navigator.vibrate) try { navigator.vibrate(25); } catch (err) { /* not allowed */ } snd.sfx('hurt'); break;
+      case 'clear': onClear(e); break;
+      default: snd.sfx(e.name);
+    }
+  }
+  game.events.length = 0;
+}
+
+/* ---------- loop ---------- */
+
+const STEP = 1000 / 60;
+let last = performance.now(), acc = 0, idle = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(100, now - last);
+  last = now;
+  if (playing && !paused) {
+    acc += dt;
+    let n = 0;
+    while (acc >= STEP && n < 5) {
+      const inp = input.poll();
+      if (inp.pausePressed) { setPaused(true); break; }
+      game.update(inp);
+      drain();
+      acc -= STEP; n++;
+    }
+    if (n === 5) acc = 0;
+    R.draw(game);
+  } else {
+    acc = 0;
+    if (paused) { const inp = input.poll(); if (inp.pausePressed) setPaused(false); }
+    if (!playing) R.drawIdle(idle++);
+  }
+  if (toastT > 0 && --toastT === 0) $('toast').classList.remove('show');
+}
+requestAnimationFrame(frame);
+
+/* ---------- buttons and keys ---------- */
+
+$('btnPlay').addEventListener('click', () => { snd.unlock(); snd.music('title'); buildSelect(); show('ovSelect'); });
+$('btnBack').addEventListener('click', () => show('ovTitle'));
+$('btnResume').addEventListener('click', () => setPaused(false));
+$('btnQuit').addEventListener('click', quit);
+$('btnAgain').addEventListener('click', startStage);
+$('btnSelect').addEventListener('click', quit);
+$('btnPause').addEventListener('click', () => setPaused(!paused));
+
+function setMute(m) {
+  save.muted = m; store();
+  snd.setMuted(m);
+  $('btnMute').setAttribute('aria-pressed', String(m));
+}
+snd.muted = !!save.muted;
+setMute(!!save.muted);
+$('btnMute').addEventListener('click', () => { snd.unlock(); setMute(!save.muted); });
+
+const fsEl = document.documentElement;
+const canFull = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
+if (!canFull) document.body.classList.add('no-full');
+function toggleFull() {
+  const on = document.fullscreenElement || document.webkitFullscreenElement;
+  try {
+    if (on) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else {
+      const r = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl);
+      if (r && r.then) r.then(() => window.screen.orientation && window.screen.orientation.lock && window.screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+    }
+  } catch (e) { /* the frame may not allow full screen */ }
+}
+$('btnFull').addEventListener('click', toggleFull);
+document.addEventListener('fullscreenchange', () => { $('btnFull').setAttribute('aria-pressed', String(!!document.fullscreenElement)); setTimeout(fit, 100); });
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (playing && game.mode !== 'done') { e.preventDefault(); setPaused(!paused); } }
+  else if (e.code === 'KeyM') { snd.unlock(); setMute(!save.muted); }
+  else if (e.code === 'KeyF' && canFull) toggleFull();
+});
+addEventListener('pointerdown', () => snd.unlock(), { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !paused) setPaused(true); });
+
+// Pip on the title screen.
+{
+  const c = $('pipArt').getContext('2d');
+  c.imageSmoothingEnabled = false;
+  c.drawImage(R.pl.bubble.standS, 0, 0);
+}
+show('ovTitle');
+
+// Open with ?debug to poke at the game from the browser console (window.__reef.game).
+if (location.search.includes('debug')) window.__reef = { game, startStage };
+
+return {  };
+})();
+</script>
+</body>
+</html>
